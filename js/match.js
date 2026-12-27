@@ -1378,11 +1378,11 @@ function step() {
         (matchState.startsWith('INTRO_') || matchState === 'PLAYING')) {
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fillRect(6, canvas.height - 26, 430, 20);
+        ctx.fillRect(6, 86, 430, 20);
         ctx.fillStyle = '#7dff9a';
         ctx.font = '13px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(playerSpritesV2Debug(), 12, canvas.height - 12);
+        ctx.fillText(playerSpritesV2Debug(), 12, 100);
         ctx.restore();
     }
 

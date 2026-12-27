@@ -55,9 +55,11 @@
         try {
             const img = new Image();
             img.decoding = 'async';
+            img.crossOrigin = 'anonymous'; // sem isso o canvas fica 'tainted' e getImageData lanca, caindo no modelo antigo
             images[name] = trackSheet(img, BASES[name].src);
             const extra = new Image();
             extra.decoding = 'async';
+            extra.crossOrigin = 'anonymous';
             extraImages[name] = trackSheet(extra, BASES[name].src.replace('.png', '_extra.png'));
         } catch (e) { images[name] = null; extraImages[name] = null; sheetsFailed += 2; }
     });
@@ -410,6 +412,6 @@
             const a = images[n], b = extraImages[n];
             return n.slice(0, 4) + ':' + (a ? a.naturalWidth : 0) + '/' + (b ? b.naturalWidth : 0);
         });
-        return 'sprites v5 ' + sheetsStatus() + ' ' + parts.join(' ');
+        return 'sprites v6 ' + sheetsStatus() + ' ' + parts.join(' ');
     };
 })();
