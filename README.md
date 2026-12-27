@@ -1,8 +1,10 @@
-# Retro Soccer
+# Retro Soccer: World Edition
+
+![Logo oficial](assets/logo-retro-soccer-world-edition.png)
 
 Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript puro, sem etapa de build.
 
-**Jogar online:** https://rbsaless.github.io/Retro-Soccer/
+**Jogar online:** https://raw.githack.com/rbsaless/retro-soccer-v3/main/index.html
 
 ## Controles
 
@@ -21,6 +23,7 @@ js/               lógica do jogo
 js/data/          dados dos times
 squads-data.js    elencos gerados (arquivo grande, fica na raiz)
 musicas/          trilhas e sons
+assets/           logo oficial e imagens do jogo
 tools/            scripts de apoio (não fazem parte do jogo)
 ```
 
