@@ -16,6 +16,12 @@ const STADIUM_MAX_Y = FIELD_BOTTOM + STADIUM_PAD_Y;
 
 let pitchTexture = null;
 let pitchTextureTeamKey = '';
+// Duas variantes da textura: 'classic' (a de sempre, com o brilho
+// diagonal do gramado e faixas dos times nas laterais) e 'aligned'
+// (para a vista atrás do gol: corte do gramado alinhado aos eixos do
+// campo, sem diagonal solta e sem as faixas laterais virando barras
+// gigantes nas bordas). Cada uma é construída só quando usada.
+let pitchTextureCache = { classic: null, aligned: null };
 let crowdFans = [];
 let stadiumFlags = [];
 let stadiumFlashes = [];
@@ -162,10 +168,18 @@ function drawAdBoard(c, x, y, w, h, ad, rotate) {
 
 // Textura completa do estádio + gramado. Reconstruída quando os times mudam
 // (as cores/nomes da torcida e das faixas acompanham o confronto).
-function buildPitchTexture(force) {
+function buildPitchTexture(force, variant) {
+    variant = variant === 'aligned' ? 'aligned' : 'classic';
     const key = stadiumTeamKey();
-    if (pitchTexture && !force && key === pitchTextureTeamKey) return pitchTexture;
-    pitchTextureTeamKey = key;
+    if (key !== pitchTextureTeamKey) {
+        pitchTextureTeamKey = key;
+        pitchTextureCache = { classic: null, aligned: null };
+    }
+    if (pitchTextureCache[variant] && !force) {
+        pitchTexture = pitchTextureCache[variant];
+        return pitchTexture;
+    }
+    const aligned = variant === 'aligned';
 
     const rng = stadiumRng(key);
     const off = document.createElement('canvas');
@@ -277,10 +291,16 @@ function buildPitchTexture(force) {
     // Faixas grandes com os nomes dos times.
     const team1 = myTeamData || { name: 'RETRO SOCCER', shirt: '#123a8f', trim: '#ffffff' };
     const team2 = oppTeamData || { name: 'WORLD EDITION', shirt: '#c40000', trim: '#ffffff' };
-    drawStadiumBanner(c, FIELD_MID_X - 520, standsOuter.y + 82, 1040, 76,
-        team1.name, team1.shirt, isLightColor(team1.shirt) ? '#111111' : '#ffffff');
-    drawStadiumBanner(c, FIELD_MID_X - 520, standsOuter.y + standsOuter.h - 158, 1040, 76,
-        team2.name, team2.shirt, isLightColor(team2.shirt) ? '#111111' : '#ffffff');
+    // Na vista atrás do gol, as faixas das arquibancadas laterais são
+    // vistas de perfil e viram barras verticais gigantes nas bordas;
+    // na variante alinhada elas saem e sobram as de trás dos gols,
+    // que aparecem de frente e legíveis no fundo da tela.
+    if (!aligned) {
+        drawStadiumBanner(c, FIELD_MID_X - 520, standsOuter.y + 82, 1040, 76,
+            team1.name, team1.shirt, isLightColor(team1.shirt) ? '#111111' : '#ffffff');
+        drawStadiumBanner(c, FIELD_MID_X - 520, standsOuter.y + standsOuter.h - 158, 1040, 76,
+            team2.name, team2.shirt, isLightColor(team2.shirt) ? '#111111' : '#ffffff');
+    }
     drawStadiumBanner(c, standsOuter.x + 86, FIELD_MID_Y - 250, 54, 500,
         'VAMOS!', team1.trim || '#ffea00', isLightColor(team1.trim || '#ffea00') ? '#111111' : '#ffffff', -Math.PI / 2);
     drawStadiumBanner(c, standsOuter.x + standsOuter.w - 140, FIELD_MID_Y - 250, 54, 500,
@@ -346,22 +366,39 @@ function buildPitchTexture(force) {
     c.rect(field.x, field.y, field.w, field.h);
     c.clip();
     stadiumRect(c, field.x, field.y, field.w, field.h, '#1d8f43');
-    const stripeW = 210;
+    const stripeW = 248; // faixa de corte proporcional ao campo maior
     for (let x = field.x, i = 0; x < field.x + field.w; x += stripeW, i++) {
         if (i % 2) stadiumRect(c, x, field.y, stripeW, field.h, '#24a64b');
     }
-    c.globalAlpha = 0.10;
-    for (let i = -field.h; i < field.w; i += 92) {
-        c.fillStyle = i % 184 === 0 ? '#ffffff' : '#064d24';
-        c.beginPath();
-        c.moveTo(field.x + i, field.y);
-        c.lineTo(field.x + i + 46, field.y);
-        c.lineTo(field.x + i + 46 - field.h * 0.28, field.y + field.h);
-        c.lineTo(field.x + i - field.h * 0.28, field.y + field.h);
-        c.closePath();
-        c.fill();
+    if (aligned) {
+        // Corte em xadrez alinhado aos eixos do campo: faixas ao longo da
+        // largura cruzando as faixas do comprimento. De trás do gol elas
+        // viram bandas horizontais/verticais coerentes com as linhas,
+        // sem nenhuma diagonal solta atravessando a tela.
+        for (let y = field.y, j = 0; y < field.y + field.h; y += stripeW, j++) {
+            if (j % 2) {
+                c.fillStyle = 'rgba(255,255,255,0.055)';
+                c.fillRect(field.x, y, field.w, stripeW);
+            } else {
+                c.fillStyle = 'rgba(0,70,28,0.055)';
+                c.fillRect(field.x, y, field.w, stripeW);
+            }
+        }
+        // Vinco sutil entre as faixas, nos dois sentidos.
+        c.fillStyle = 'rgba(0,60,24,0.10)';
+        for (let x = field.x; x < field.x + field.w; x += stripeW) c.fillRect(x, field.y, 3, field.h);
+        for (let y = field.y; y < field.y + field.h; y += stripeW) c.fillRect(field.x, y, field.w, 3);
+    } else {
+        // Brilho do corte na MESMA direção das faixas (eixo da largura do
+        // campo): na diagonal clássica ele acompanha a perspectiva das
+        // linhas, em vez de cruzar o gramado numa segunda diagonal solta.
+        c.globalAlpha = 0.09;
+        for (let x = field.x, i = 0; x < field.x + field.w; x += 124, i++) {
+            c.fillStyle = i % 2 === 0 ? '#ffffff' : '#064d24';
+            c.fillRect(x, field.y, 62, field.h);
+        }
+        c.globalAlpha = 1;
     }
-    c.globalAlpha = 1;
     for (let i = 0; i < 15000; i++) {
         const x = field.x + rng() * field.w;
         const y = field.y + rng() * field.h;
@@ -405,8 +442,14 @@ function buildPitchTexture(force) {
                 side === 0 ? -arcAngle : Math.PI - arcAngle,
                 side === 0 ? arcAngle : Math.PI + arcAngle);
             c.stroke();
-            c.beginPath(); c.arc(gx, FIELD_TOP, CORNER_ARC_RADIUS, 0, Math.PI / 2); c.stroke();
-            c.beginPath(); c.arc(gx, FIELD_BOTTOM, CORNER_ARC_RADIUS, -Math.PI / 2, 0); c.stroke();
+            // Arcos de escanteio sempre para dentro do campo, nos 4 cantos.
+            if (side === 0) {
+                c.beginPath(); c.arc(gx, FIELD_TOP, CORNER_ARC_RADIUS, 0, Math.PI / 2); c.stroke();
+                c.beginPath(); c.arc(gx, FIELD_BOTTOM, CORNER_ARC_RADIUS, -Math.PI / 2, 0); c.stroke();
+            } else {
+                c.beginPath(); c.arc(gx, FIELD_TOP, CORNER_ARC_RADIUS, Math.PI / 2, Math.PI); c.stroke();
+                c.beginPath(); c.arc(gx, FIELD_BOTTOM, CORNER_ARC_RADIUS, Math.PI, Math.PI * 1.5); c.stroke();
+            }
         });
         c.restore();
     };
@@ -424,12 +467,17 @@ function buildPitchTexture(force) {
         c.fillRect(x - 620, y - 620, 1240, 1240);
     });
 
+    pitchTextureCache[variant] = off;
     pitchTexture = off;
     return pitchTexture;
 }
 
 function ensureStadiumTexture() {
-    buildPitchTexture(false);
+    // Vista atrás do gol (preset Vertical e manual perto de -90°) usa a
+    // textura alinhada; todas as outras, a clássica de sempre.
+    const variant = (typeof CAM_VERTICALITY !== 'undefined' && CAM_VERTICALITY > 0.45)
+        ? 'aligned' : 'classic';
+    buildPitchTexture(false, variant);
     if (crowdFans.length === 0) generateCrowd();
 }
 
@@ -515,23 +563,31 @@ function drawCrowdScreen(time) {
     stadiumFlags.forEach(flag => {
         const sp = worldToScreen(flag.x, flag.y);
         if (sp.x < -90 || sp.x > canvas.width + 90 || sp.y < -90 || sp.y > canvas.height + 90) return;
-        const wave = Math.sin(time * (3.2 + excitement * 2.4) + flag.phase) * 4 * sc;
-        ctx.strokeStyle = 'rgba(240,240,240,0.85)';
+        // Bandeira em pé, com escala da profundidade: no fundo menor,
+        // na frente maior — nunca um retângulo chapado na arquibancada.
+        const fs = sc * clamp(perspAt(flag.x, flag.y) / 0.95, 0.72, 1.18);
+        const dir = sp.x > canvas.width / 2 ? -1 : 1; // tremula p/ dentro do estádio
+        const wave = Math.sin(time * (3.2 + excitement * 2.4) + flag.phase) * 4 * fs;
+        ctx.strokeStyle = 'rgba(240,240,240,0.9)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(sp.x, sp.y + 20 * sc);
-        ctx.lineTo(sp.x, sp.y - 30 * sc);
+        ctx.moveTo(sp.x, sp.y + 20 * fs);
+        ctx.lineTo(sp.x, sp.y - 32 * fs);
         ctx.stroke();
         ctx.fillStyle = flag.color;
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(sp.x, sp.y - 30 * sc);
-        ctx.quadraticCurveTo(sp.x + 17 * sc, sp.y - 34 * sc + wave, sp.x + 34 * sc, sp.y - 28 * sc + wave * 1.4);
-        ctx.lineTo(sp.x + 34 * sc, sp.y - 11 * sc + wave);
-        ctx.quadraticCurveTo(sp.x + 17 * sc, sp.y - 15 * sc - wave, sp.x, sp.y - 11 * sc);
+        ctx.moveTo(sp.x, sp.y - 32 * fs);
+        ctx.quadraticCurveTo(sp.x + dir * 18 * fs, sp.y - 36 * fs + wave,
+            sp.x + dir * 36 * fs, sp.y - 29 * fs + wave * 1.4);
+        ctx.lineTo(sp.x + dir * 36 * fs, sp.y - 12 * fs + wave);
+        ctx.quadraticCurveTo(sp.x + dir * 18 * fs, sp.y - 16 * fs - wave, sp.x, sp.y - 12 * fs);
         ctx.closePath();
-        ctx.fill();
+        ctx.fill(); ctx.stroke();
         ctx.fillStyle = flag.color2;
-        ctx.fillRect(sp.x + 3 * sc, sp.y - 22 * sc + wave * 0.35, 28 * sc, 4 * sc);
+        const stripeX = dir > 0 ? sp.x + 3 * fs : sp.x - 33 * fs;
+        ctx.fillRect(stripeX, sp.y - 23 * fs + wave * 0.35, 30 * fs, 4.5 * fs);
     });
     stadiumFlashes.forEach(flash => {
         const sp = worldToScreen(flash.x, flash.y);
@@ -626,17 +682,21 @@ function drawCrowd(time) {
 function drawStadiumGround(time) {
     ensureStadiumTexture();
     drawSurround();
-    applyGroundTransform();
     // Recorta a textura pré-renderizada na região visível: o estádio
     // inteiro existe, mas só a parte na tela é rasterizada por quadro.
+    // A inversa considera o trapézio da Vertical (screenOffsetToGround).
     const det = CAM_AX * CAM_BY - CAM_AY * CAM_BX;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    [[-90, -90], [canvas.width + 90, -90], [-90, canvas.height + 90],
-     [canvas.width + 90, canvas.height + 90]].forEach(([sx, sy]) => {
+    const samplePts = [];
+    [-90, canvas.width / 2, canvas.width + 90].forEach(sx => {
+        [-90, canvas.height / 2, canvas.height + 90].forEach(sy => samplePts.push([sx, sy]));
+    });
+    samplePts.forEach(([sx, sy]) => {
         const px = (sx - canvas.width / 2 - viewShakeX) / viewZoom;
         const py = (sy - canvas.height / 2 - viewShakeY) / viewZoom;
-        const wx = camera.x + (px * CAM_BY - py * CAM_BX) / det;
-        const wy = camera.y + (CAM_AX * py - CAM_AY * px) / det;
+        const g = screenOffsetToGround(px, py);
+        const wx = camera.x + (g.u * CAM_BY - g.v * CAM_BX) / det;
+        const wy = camera.y + (CAM_AX * g.v - CAM_AY * g.u) / det;
         minX = Math.min(minX, wx); maxX = Math.max(maxX, wx);
         minY = Math.min(minY, wy); maxY = Math.max(maxY, wy);
     });
@@ -644,8 +704,43 @@ function drawStadiumGround(time) {
     const srcY = clamp(Math.floor(minY - STADIUM_MIN_Y), 0, pitchTexture.height - 1);
     const srcW = clamp(Math.ceil(maxX - STADIUM_MIN_X) - srcX, 1, pitchTexture.width - srcX);
     const srcH = clamp(Math.ceil(maxY - STADIUM_MIN_Y) - srcY, 1, pitchTexture.height - srcY);
-    ctx.drawImage(pitchTexture, srcX, srcY, srcW, srcH,
-        STADIUM_MIN_X + srcX, STADIUM_MIN_Y + srcY, srcW, srcH);
+    if (!CAM_PERSP) {
+        applyGroundTransform();
+        ctx.drawImage(pitchTexture, srcX, srcY, srcW, srcH,
+            STADIUM_MIN_X + srcX, STADIUM_MIN_Y + srcY, srcW, srcH);
+    } else {
+        // Com trapézio, a textura é desenhada em faixas finas ao longo do
+        // eixo de profundidade, cada faixa com a transformada local exata
+        // da projeção: linhas, áreas, círculo, placas e torcida da
+        // textura estreitam no fundo e abrem na frente, na mesma
+        // perspectiva dos jogadores/bola/gols (worldToScreen).
+        const alongX = Math.abs(CAM_AY) >= Math.abs(CAM_BY);
+        const depthRate = Math.max(Math.abs(CAM_AY), Math.abs(CAM_BY), 0.2);
+        const stripWorld = clamp(9 / (viewZoom * depthRate), 16, 64);
+        const overlap = 3;
+        if (alongX) {
+            const x0 = STADIUM_MIN_X + srcX, x1 = x0 + srcW;
+            const cy = STADIUM_MIN_Y + srcY + srcH / 2;
+            for (let x = x0; x < x1; x += stripWorld) {
+                const w = Math.min(stripWorld, x1 - x);
+                applyGroundTransformAt(x + w / 2, cy);
+                ctx.drawImage(pitchTexture,
+                    x - overlap - STADIUM_MIN_X, srcY, w + overlap * 2, srcH,
+                    x - overlap, STADIUM_MIN_Y + srcY, w + overlap * 2, srcH);
+            }
+        } else {
+            const y0 = STADIUM_MIN_Y + srcY, y1 = y0 + srcH;
+            const cx = STADIUM_MIN_X + srcX + srcW / 2;
+            for (let y = y0; y < y1; y += stripWorld) {
+                const h = Math.min(stripWorld, y1 - y);
+                applyGroundTransformAt(cx, y + h / 2);
+                ctx.drawImage(pitchTexture,
+                    srcX, y - overlap - STADIUM_MIN_Y, srcW, h + overlap * 2,
+                    STADIUM_MIN_X + srcX, y - overlap, srcW, h + overlap * 2);
+            }
+        }
+        resetTransform();
+    }
     drawCrowd(time);
     resetTransform();
 }
@@ -654,16 +749,24 @@ function drawCornerFlag(x, y, color, time) {
     const p = worldToScreen(x, y);
     if (p.x < -40 || p.x > canvas.width + 40 || p.y < -70 || p.y > canvas.height + 40) return;
     const wave = Math.sin(time * 6 + x * 0.01 + y * 0.01) * 3;
+    // O pano aponta para dentro do campo na vista atual (na Vertical, as
+    // bandeirinhas do fundo e da frente ficam espelhadas corretamente).
+    const inward = facingScreenVector(FIELD_MID_X - x, FIELD_MID_Y - y);
+    const dir = inward.x < 0 ? -1 : 1;
+    const fs = clamp(perspAt(x, y) / 0.95, 0.72, 1.18);
     ctx.save();
     ctx.strokeStyle = '#f4f4f4';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 42 * fs); ctx.stroke();
     ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 42);
-    ctx.quadraticCurveTo(p.x + 15, p.y - 45 + wave, p.x + 29, p.y - 38 + wave);
-    ctx.lineTo(p.x, p.y - 29);
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(p.x, p.y - 42 * fs);
+    ctx.quadraticCurveTo(p.x + dir * 15 * fs, p.y - 45 * fs + wave,
+        p.x + dir * 29 * fs, p.y - 38 * fs + wave);
+    ctx.lineTo(p.x, p.y - 29 * fs);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
 }
 
@@ -671,6 +774,10 @@ function drawFloodlight(x, y) {
     const p = worldToScreen(x, y);
     if (p.x < -130 || p.x > canvas.width + 130 || p.y < -190 || p.y > canvas.height + 80) return;
     ctx.save();
+    // Escala por profundidade só na vista vertical (fundo menor).
+    const fs = lerp(1, clamp(perspAt(x, y) / 0.95, 0.72, 1.15),
+        CAM_VERTICALITY * CAM_VERTICALITY);
+    ctx.translate(p.x, p.y); ctx.scale(fs, fs); ctx.translate(-p.x, -p.y);
     const glow = ctx.createRadialGradient(p.x, p.y - 128, 4, p.x, p.y - 128, 105);
     glow.addColorStop(0, 'rgba(255,255,220,0.34)');
     glow.addColorStop(1, 'rgba(255,255,220,0)');
@@ -702,11 +809,25 @@ function drawFloodlight(x, y) {
 
 function drawBench(team, centerX, time, coachPhase) {
     const base = worldToScreen(centerX, FIELD_BOTTOM + 48);
-    if (base.x < 110 || base.x > canvas.width - 110 || base.y < 80 || base.y > canvas.height - 40) return;
+    if (CAM_VERTICALITY > 0.45) {
+        if (base.x < -120 || base.x > canvas.width + 120 || base.y < -120 || base.y > canvas.height + 120) return;
+    } else if (base.x < 105 || base.x > canvas.width - 105 || base.y < 85 || base.y > canvas.height - 55) {
+        return; // banco cortado na borda vira barra estranha: some limpo
+    }
     const w = 190;
     ctx.save();
     ctx.translate(base.x, base.y);
-    ctx.scale(0.78, 0.78);
+    if (CAM_VERTICALITY > 0.45) {
+        // Atrás do gol, o banco fica ao longo da lateral (vertical na
+        // tela), com a frente (técnico/reservas) voltada para o campo.
+        const front = facingScreenVector(0, -1); // do banco p/ dentro do campo
+        const ang = Math.atan2(front.y, front.x) - Math.PI / 2;
+        ctx.rotate(ang);
+        const bs = 0.78 * clamp(perspAt(centerX, FIELD_BOTTOM + 48) / 0.95, 0.72, 1.15);
+        ctx.scale(bs, bs);
+    } else {
+        ctx.scale(0.78, 0.78);
+    }
     ctx.translate(-base.x, -base.y);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(base.x - w / 2 + 5, base.y - 8, w, 14);
@@ -839,8 +960,14 @@ function drawWarmingReserves(time) {
         const x = runner.baseX + Math.sin(time * 0.55 + runner.phase) * 72;
         const p = worldToScreen(x, FIELD_BOTTOM + 45);
         if (p.x < -60 || p.x > canvas.width + 60 || p.y < -70 || p.y > canvas.height + 70) return;
+        // Direção da corrida projetada: na Vertical eles sobem/descem a
+        // lateral de costas/frente; nas outras, de lado como sempre.
+        const dirSign = Math.cos(time * 0.55 + runner.phase) < 0 ? -1 : 1;
+        const sv = facingScreenVector(dirSign, 0);
+        const view = sv.y < -0.32 ? (Math.abs(sv.x) > 0.75 ? 'diagBack' : 'back')
+            : sv.y > 0.32 ? (Math.abs(sv.x) > 0.75 ? 'diagFront' : 'front') : 'side';
         drawPlayer96Cached(ctx, p.x, p.y + 16, 42, {
-            view: 'side', pose: 'run', flip: Math.cos(time * 0.55 + runner.phase) < 0,
+            view, pose: 'run', flip: sv.x < 0,
             phase: time * 9 + runner.phase, number: 12 + i,
             skin: ['#e0a97a', '#8d5a3b', '#c88958', '#6e4028'][i],
             hair: '#1c1410', longSleeve: false, gloves: false,
@@ -860,15 +987,15 @@ function drawStadiumOverlay(time) {
     drawFloodlight(FIELD_RIGHT + 305, FIELD_TOP - 215);
     drawFloodlight(FIELD_LEFT - 305, FIELD_BOTTOM + 215);
     drawFloodlight(FIELD_RIGHT + 305, FIELD_BOTTOM + 215);
-    drawPhotographers(time);
-    // Bancos/reservas são desenhados de frente (tela): na câmera Vertical a
-    // lateral do campo vira a borda direita/esquerda e eles virariam barras
-    // horizontais sobre a arquibancada, então somem só nessa vista.
-    if (Math.abs(CAM_AY) < 0.75) {
-        drawBench(myTeamData, FIELD_MID_X - 255, time, 0);
-        drawBench(oppTeamData, FIELD_MID_X + 255, time, 2.4);
-        drawWarmingReserves(time);
-    }
+    // Fotógrafos sentados com teleobjetiva horizontal só fazem sentido
+    // nas vistas laterais/diagonais; atrás do gol a lente apontaria para
+    // o lado errado, então eles somem de forma limpa só nessa vista.
+    if (CAM_VERTICALITY <= 0.55) drawPhotographers(time);
+    // Bancos giram ao longo da lateral na Vertical (drawBench) e os
+    // reservas correm na direção projetada: aparecem em todas as vistas.
+    drawBench(myTeamData, FIELD_MID_X - 255, time, 0);
+    drawBench(oppTeamData, FIELD_MID_X + 255, time, 2.4);
+    drawWarmingReserves(time);
     drawCornerFlag(FIELD_LEFT, FIELD_TOP, '#ffea00', time);
     drawCornerFlag(FIELD_RIGHT, FIELD_TOP, '#ffea00', time);
     drawCornerFlag(FIELD_LEFT, FIELD_BOTTOM, '#ff3333', time);

@@ -6,30 +6,32 @@ const ctx = canvas.getContext('2d');
 // ======================================================
 // MUNDO / CAMPO
 // ======================================================
-// Campo em proporção oficial 105 x 68 m, com escala própria de
-// 32 unidades do jogo por metro. Assim, todas as marcações abaixo usam a
-// mesma razão do campo real (a grande área não é mais uma versão achatada):
-// grande área 16,5 x 40,32 m; pequena área 5,5 x 18,32 m; pênalti a 11 m;
-// círculo central e arco com raio de 9,15 m; gol com 7,32 m de largura.
-const FIELD_UNITS_PER_METER = 32;
-const WORLD_W = 3640, WORLD_H = 2576;
-const FIELD_LEFT = 140, FIELD_RIGHT = 3500, FIELD_TOP = 120, FIELD_BOTTOM = 2296;
+// Campo em proporção oficial 105 x 68 m. A escala subiu de 32 para
+// 37,76 unidades do jogo por metro (+18% em cada eixo: o campo jogável
+// foi de 3360 x 2176 para 3965 x 2568 unidades), para dar mais espaço de
+// construção, pontas e cruzamentos sem apertar as marcações. Todas as
+// marcações derivam da mesma escala, na razão do campo real: grande área
+// 16,5 x 40,32 m; pequena área 5,5 x 18,32 m; pênalti a 11 m; círculo
+// central e arco com raio de 9,15 m; gol com 7,32 m de largura.
+const FIELD_UNITS_PER_METER = 37.76;
+const WORLD_W = 4825, WORLD_H = 3288;
+const FIELD_LEFT = 165, FIELD_RIGHT = 4130, FIELD_TOP = 140, FIELD_BOTTOM = 2708;
 
-const FIELD_W = FIELD_RIGHT - FIELD_LEFT, FIELD_H = FIELD_BOTTOM - FIELD_TOP; // 3360 x 2176
+const FIELD_W = FIELD_RIGHT - FIELD_LEFT, FIELD_H = FIELD_BOTTOM - FIELD_TOP; // 3965 x 2568
 const FIELD_MID_X = FIELD_LEFT + FIELD_W / 2, FIELD_MID_Y = FIELD_TOP + FIELD_H / 2;
 
-const GOAL_HALF = 117;              // 3,66 m para cada lado (7,32 m no total)
+const GOAL_HALF = 3.66 * FIELD_UNITS_PER_METER;   // 138 — 7,32 m no total
 const GOAL_TOP = FIELD_MID_Y - GOAL_HALF, GOAL_BOTTOM = FIELD_MID_Y + GOAL_HALF;
-const GOAL_CROSSBAR_Z = 48;         // altura jogável do travessão (escala visual do sprite)
+const GOAL_CROSSBAR_Z = 57;         // altura jogável do travessão (escala visual do sprite)
 
-const CENTER_CIRCLE_RADIUS = 293;   // 9,15 m
-const PENALTY_BOX_DEPTH = 528;      // 16,5 m — profundidade da grande área
-const PENALTY_BOX_HALF_H = 645;     // 20,16 m — meia-largura da grande área
-const GOAL_BOX_DEPTH = 176;         // 5,5 m — profundidade da pequena área
-const GOAL_BOX_HALF_H = 293;        // 9,16 m — meia-largura da pequena área
-const PENALTY_SPOT_DIST = 352;      // 11 m — distância da marca do pênalti
-const CORNER_ARC_RADIUS = 32;       // 1 m
-const GOAL_NET_DEPTH = 54;          // profundidade visual da rede do gol
+const CENTER_CIRCLE_RADIUS = 9.15 * FIELD_UNITS_PER_METER;  // 346
+const PENALTY_BOX_DEPTH = 16.5 * FIELD_UNITS_PER_METER;     // 623 — grande área
+const PENALTY_BOX_HALF_H = 20.16 * FIELD_UNITS_PER_METER;   // 761
+const GOAL_BOX_DEPTH = 5.5 * FIELD_UNITS_PER_METER;          // 208 — pequena área
+const GOAL_BOX_HALF_H = 9.16 * FIELD_UNITS_PER_METER;       // 346
+const PENALTY_SPOT_DIST = 11 * FIELD_UNITS_PER_METER;       // 415 — marca do pênalti
+const CORNER_ARC_RADIUS = FIELD_UNITS_PER_METER;            // 38 — 1 m
+const GOAL_NET_DEPTH = 64;          // profundidade visual da rede do gol
 const fx = (p) => FIELD_LEFT + p * FIELD_W;
 const fy = (p) => FIELD_TOP + p * FIELD_H;
 const persp = (y) => 0.78 + 0.34 * clamp((y - FIELD_TOP) / FIELD_H, 0, 1);
@@ -58,7 +60,7 @@ const CAMERA_PRESETS = [
     { id: 'perto', name: 'PERTO', desc: 'Zoom maior, jogadores grandes, menos campo', params: { height: 38, zoom: 145, angle: 18.43, inverted: false, focus: 25, smooth: 55, dyn: false, dynAmt: 50 } },
     { id: 'estadio', name: 'ESTÁDIO', desc: 'Zoom aberto: muito campo e torcida', params: { height: 50, zoom: 52, angle: 18.43, inverted: false, focus: 0, smooth: 60, dyn: false, dynAmt: 50 } },
     { id: 'invertida', name: 'DIAGONAL INVERTIDA', desc: 'A clássica vista do outro lado do estádio', params: { height: 45, zoom: 100, angle: 18.43, inverted: true, focus: 0, smooth: 60, dyn: false, dynAmt: 50 } },
-    { id: 'vertical', name: 'VERTICAL', desc: 'Atrás do gol, atacando para cima da tela', params: { height: 40, zoom: 88, angle: -90, inverted: false, focus: 35, smooth: 65, dyn: false, dynAmt: 50 } },
+    { id: 'vertical', name: 'VERTICAL', desc: 'Atrás do gol, atacando para cima da tela', params: { height: 54, zoom: 56, angle: -90, inverted: false, focus: 30, smooth: 65, dyn: false, dynAmt: 50 } },
     { id: 'dinamica', name: 'DINÂMICA', desc: 'Aproxima perto da área, afasta no meio-campo', params: { height: 45, zoom: 95, angle: 18.43, inverted: false, focus: 20, smooth: 70, dyn: true, dynAmt: 100 } },
 ];
 function sanitizeCameraParams(p) {
@@ -109,6 +111,11 @@ function cameraParamsForId(id) {
 let activeCameraId = cameraSelectedId;
 let activeCameraParams = cameraParamsForId(activeCameraId);
 let CAM_AX = 1.035, CAM_AY = 0.345, CAM_BX = -0.313, CAM_BY = 0.534;
+// Verticalidade da vista (0 = lateral/diagonal, 1 = atrás do gol) e força
+// da perspectiva em trapézio. Só ligam perto do ângulo vertical: Clássica,
+// TV e Tática continuam com a projeção afim de sempre (CAM_PERSP = 0).
+let CAM_VERTICALITY = 0;
+let CAM_PERSP = 0;
 function effectiveCameraParams() {
     // O trailer de abertura sempre usa o enquadramento clássico.
     try { if (matchState === 'TRAILER') return CAMERA_CLASSIC_PARAMS; } catch (e) {}
@@ -129,15 +136,38 @@ function isClassicCameraParams(p) {
 function refreshCameraMatrix() {
     const p = effectiveCameraParams();
     const h = p.height / 100;
-    const lenScale = 1.18 - 0.1976 * h;        // eixo do comprimento
-    const widScale = 0.32 + 0.664 * h;         // eixo da largura (altura comprime)
-    // Inclinação artística do eixo da largura: cheia na diagonal clássica,
-    // menor na lateral/vertical para a vista ficar mais reta.
     const phiDeg = p.angle + (p.inverted ? 180 : 0);
+    const phi = phiDeg * Math.PI / 180;
+    // Verticalidade e trapézio atrás do gol: o fundo (v negativo, longe)
+    // estreita e a frente (v positivo, perto) abre, como uma câmera real.
+    // A força cresce com a verticalidade e cai com a altura (vista de
+    // cima quase não tem trapézio). Clássica/TV/Tática: exatamente zero.
+    CAM_VERTICALITY = clamp((Math.abs(Math.sin(phi)) - 0.45) / 0.55, 0, 1);
+    CAM_PERSP = 0.00026 * Math.pow(CAM_VERTICALITY, 1.4) * (1 - 0.75 * h);
+    let lenScale = 1.18 - 0.1976 * h;        // eixo do comprimento
+    let widScale = 0.32 + 0.664 * h;         // eixo da largura (altura comprime)
+    // As escalas acima nasceram para a vista lateral/diagonal, onde o
+    // comprimento é o eixo horizontal cheio e a largura é a profundidade
+    // comprimida. Atrás do gol os papéis trocam: manter as escalas presas
+    // ao mundo esticava o comprimento e espremia a largura (círculo
+    // central alto e estreito, área deformada). Perto da vertical, as
+    // duas escalas convergem para a média e as marcações voltam a ter
+    // proporção de campo de verdade, com o trapézio cuidando da
+    // perspectiva. Clássica/TV/Tática têm verticalidade zero: intactas.
+    if (CAM_VERTICALITY > 0) {
+        const iso = (lenScale + widScale) / 2;
+        const blend = CAM_VERTICALITY * CAM_VERTICALITY * 0.85;
+        lenScale = lerp(lenScale, iso, blend);
+        widScale = lerp(widScale, iso, blend);
+    }
+    // Inclinação artística do eixo da largura: cheia SÓ na diagonal
+    // clássica e zerando ao afastar dela. Antes havia um piso de 35% que
+    // deixava ~5° de inclinação residual na Vertical (linhas da área
+    // tortas) e ~7° na TV; sem o piso, lateral/vertical ficam ortogonais
+    // e a Clássica/Tática não mudam (na Tática a base já é zero).
     let dAng = Math.abs(((phiDeg - 18.43) % 180 + 180) % 180);
     if (dAng > 90) dAng = 180 - dAng;
-    const skew = Math.max(0, 24 - 26.667 * h) * (0.35 + 0.65 * Math.exp(-Math.pow(dAng / 14, 2)));
-    const phi = phiDeg * Math.PI / 180;
+    const skew = Math.max(0, 24 - 26.667 * h) * Math.exp(-Math.pow(dAng / 14, 2));
     const psi = (phiDeg + 90 + skew) * Math.PI / 180;
     CAM_AX = lenScale * Math.cos(phi); CAM_AY = lenScale * Math.sin(phi);
     CAM_BX = widScale * Math.cos(psi); CAM_BY = widScale * Math.sin(psi);
@@ -177,7 +207,11 @@ function perspAt(x, y) {
     if (isClassicCameraParams(effectiveCameraParams())) return persp(y);
     const range = (Math.abs(CAM_AY) * FIELD_W + Math.abs(CAM_BY) * FIELD_H) / 2 || 1;
     const t = clamp(0.5 + depthOf(x, y) / (2 * range), 0, 1);
-    return 0.78 + 0.34 * t;
+    // Atrás do gol a diferença longe/perto é maior: quem está no fundo
+    // encolhe e quem vem para a câmera cresce, junto com o trapézio.
+    const base = 0.78 + 0.34 * t;
+    const vertical = 0.70 + 0.52 * t;
+    return lerp(base, vertical, CAM_VERTICALITY * CAM_VERTICALITY);
 }
 // Direção do corpo projetada na tela (escolhe frente/costas/lado do sprite).
 function facingScreenVector(fx, fy) {
@@ -190,6 +224,7 @@ function facingScreenVector(fx, fy) {
 refreshCameraMatrix();
 
 function updateCamera(targetX, targetY, ease, applyFocus) {
+    refreshCameraMatrix();
     const p = effectiveCameraParams();
     if (applyFocus && p.focus) {
         // Foco adiantado/atrasado em relação ao ataque de quem tem a bola.
@@ -211,7 +246,16 @@ function updateCamera(targetX, targetY, ease, applyFocus) {
     // demais fora do estádio.
     const zf = p.zoom / 100;
     const insetX = Math.min(760, 120 + Math.max(0, 0.85 - zf) * 1500);
-    const insetY = Math.min(560, 120 + Math.max(0, 0.85 - zf) * 1100);
+    let insetY = Math.min(560, 120 + Math.max(0, 0.85 - zf) * 1100);
+    // Na Vertical o eixo y do mundo é a LARGURA da tela: sem apertar o
+    // limite, a câmera encostava numa lateral e uma arquibancada sumia
+    // enquanto a outra dominava a borda. O limite mais fechado mantém o
+    // campo centrado com torcida dos dois lados (zoom manual alto afrouxa).
+    if (CAM_VERTICALITY > 0) {
+        const verticalInsetY = clamp(560 - zf * 180, 180, 460);
+        insetY = lerp(insetY, Math.max(insetY, verticalInsetY),
+            CAM_VERTICALITY * CAM_VERTICALITY);
+    }
     camera.x = clamp(camera.x, FIELD_LEFT + insetX, FIELD_RIGHT - insetX);
     camera.y = clamp(camera.y, FIELD_TOP + insetY, FIELD_BOTTOM - insetY);
 }
@@ -249,8 +293,25 @@ function updateMatchView(snap) {
         dynMult = clamp(1 + (p.dynAmt / 100) * ((nearGoal - 0.5) * 0.95 - ballSpeed * 0.14), 0.5, 1.6);
     }
     const zf = p.zoom / 100;
-    targetZoom = clamp(targetZoom * zf * dynMult, 0.16, 1.3);
-    targetSprite = clamp(targetSprite * Math.pow(zf, 0.65) * Math.sqrt(dynMult), 0.32, 1.4);
+    // Campo 18% maior: o zoom recua 13% para o enquadramento continuar o
+    // mesmo em todas as câmeras; o sprite recua só 5%, então o jogador
+    // não fica minúsculo e sobra mais campo visível ao redor dele.
+    targetZoom = clamp(targetZoom * zf * dynMult * 0.87, 0.16, 1.3);
+    targetSprite = clamp(targetSprite * Math.pow(zf, 0.65) * Math.sqrt(dynMult) * 0.95, 0.32, 1.4);
+    // Atrás do gol, a largura do campo + arquibancadas precisa caber na
+    // tela: com o zoom pensado para a diagonal, o campo estourava dos
+    // dois lados e sobrava uma fatia estreita do comprimento. A
+    // compensação recua só o necessário (no máximo 42%, para o zoom
+    // manual alto continuar mandando) e vale p/ preset e manual -90°.
+    refreshCameraMatrix();
+    if (CAM_VERTICALITY > 0.5) {
+        const stadiumScreenW = (FIELD_H + 660) * Math.abs(CAM_BX) * targetZoom;
+        if (stadiumScreenW > 860) {
+            const fitMult = Math.max(0.58, 860 / stadiumScreenW);
+            targetZoom *= fitMult;
+            targetSprite *= Math.pow(fitMult, 0.65);
+        }
+    }
     if (snap) {
         matchViewZoom = targetZoom;
         matchSpriteScale = targetSprite;
@@ -263,13 +324,30 @@ function setView(shakeX, shakeY, zoom) {
     refreshCameraMatrix();
     viewShakeX = shakeX || 0; viewShakeY = shakeY || 0; viewZoom = zoom || 1;
 }
+// Fator do trapézio atrás do gol: v é a profundidade projetada antes do
+// zoom (negativo = fundo longe, positivo = frente perto da câmera).
+// s = 1/(1 - k*v) estreita o fundo e abre a frente. Com CAM_PERSP = 0
+// (Clássica/TV/Tática) s é exatamente 1 e nada muda.
+function groundWarpScale(v) {
+    return CAM_PERSP ? 1 / (1 - CAM_PERSP * v) : 1;
+}
 // Ponto do campo -> ponto da tela (câmera centrada no meio da tela).
 function worldToScreen(x, y) {
     const dx = x - camera.x, dy = y - camera.y;
+    const u = dx * CAM_AX + dy * CAM_BX;
+    const v = dx * CAM_AY + dy * CAM_BY;
+    const s = groundWarpScale(v);
     return {
-        x: canvas.width / 2 + (dx * CAM_AX + dy * CAM_BX) * viewZoom + viewShakeX,
-        y: canvas.height / 2 + (dx * CAM_AY + dy * CAM_BY) * viewZoom + viewShakeY
+        x: canvas.width / 2 + u * s * viewZoom + viewShakeX,
+        y: canvas.height / 2 + v * s * viewZoom + viewShakeY
     };
+}
+// Inversa do trapézio: deslocamento de tela (antes do zoom) -> (u, v)
+// do plano projetado. Usada p/ achar a região visível da textura.
+function screenOffsetToGround(U, V) {
+    if (!CAM_PERSP) return { u: U, v: V };
+    const s = 1 + CAM_PERSP * V;
+    return { u: U / s, v: V / s };
 }
 // Profundidade na tela (maior = mais perto da câmera = desenha depois).
 function depthOf(x, y) {
@@ -284,6 +362,23 @@ function applyGroundTransform() {
         canvas.width / 2 - (camera.x * CAM_AX + camera.y * CAM_BX) * viewZoom + viewShakeX,
         canvas.height / 2 - (camera.x * CAM_AY + camera.y * CAM_BY) * viewZoom + viewShakeY
     );
+}
+// Transformada afim local da projeção com trapézio num ponto do campo
+// (Jacobiano exato de worldToScreen). Desenhar a textura do estádio em
+// faixas finas, cada uma com a sua transformada local, reproduz a
+// perspectiva suave sem deformar linhas/placas/torcida da textura.
+function applyGroundTransformAt(wx, wy) {
+    const dx = wx - camera.x, dy = wy - camera.y;
+    const u = dx * CAM_AX + dy * CAM_BX;
+    const v = dx * CAM_AY + dy * CAM_BY;
+    const s = groundWarpScale(v);
+    const k = CAM_PERSP;
+    const a = viewZoom * (s * CAM_AX + u * k * s * s * CAM_AY);
+    const b = viewZoom * (s * s * CAM_AY);
+    const c = viewZoom * (s * CAM_BX + u * k * s * s * CAM_BY);
+    const d = viewZoom * (s * s * CAM_BY);
+    const sp = worldToScreen(wx, wy);
+    ctx.setTransform(a, b, c, d, sp.x - a * wx - c * wy, sp.y - b * wx - d * wy);
 }
 function resetTransform() { ctx.setTransform(1, 0, 0, 1, 0, 0); }
 // Fundo fora do campo projetado (entorno de terra/arquibancada do Futebol 96).
@@ -338,7 +433,7 @@ let introTimer = 0;
 let screenShake = 0;
 let celebrationTeamId = null;
 
-let stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0 };
+let stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0, crosses1: 0, crosses2: 0, headers1: 0, headers2: 0, savesFront: 0, savesSide: 0, savesOver: 0, savesCatch: 0, savesPunch: 0 };
 
 const audioManager = new AudioManager();
 window.audioManager = audioManager;
@@ -476,7 +571,7 @@ document.getElementById('btn-mode-cvc').addEventListener('click', () => {
     gameMode = 'CVC';
     teamSelectionMode = 'FRIENDLY';
     selectionStep = 1;
-    selectionTitle.innerText = "ESCOLHA SEU TIME";
+    selectionTitle.innerText = "ESCOLHA O TIME 1";
     selectionTitle.style.color = "#FFEA00";
     openTeamSelection(null, { categoriesEnabled: true, categoryIndex: 0 }); // aqui monta o carrossel de seleção de time...
     // Você pode se perguntar, como sabemos EXATAMENTE qual time/seleção foi escolhida para tirarmos da segunda escolha? Bom, aqui é onde a lógica de seleção de time entra em ação. Quando o jogador escolhe o primeiro time,...
@@ -1057,13 +1152,19 @@ function applyFoul(tackler, victim, kind) {
 // das laterais e do teto inclinado — dá pra ver o goleiro através dela.
 // A rede é estática, como no original. Desenhado em coordenadas de tela:
 // a base de cada ponto vem da projeção do campo e a altura sobe na vertical.
-const GOAL_HEIGHT = 82;        // altura do travessão na tela (acima do goleiro)
-const GOAL_BACK_HEIGHT = 46;   // altura do fundo inclinado
-const GOAL_DEPTH_WORLD = 66;  // profundidade da caixa, em unidades do campo
+const GOAL_HEIGHT = 90;        // altura do travessão na tela (acima do goleiro)
+const GOAL_BACK_HEIGHT = 51;   // altura do fundo inclinado
+const GOAL_DEPTH_WORLD = 78;  // profundidade da caixa, em unidades do campo
 function drawGoal96(gx, side) {
     const dir = side === 0 ? -1 : 1; // para fora do campo
     const camH = effectiveCameraParams().height;
-    const z = actorViewScale() * (camH <= 60 ? 1 : Math.max(0.4, 1 - (camH - 60) * 0.014));
+    // Atrás do gol, a altura da caixa acompanha a profundidade: o gol do
+    // fundo fica menor e o de perto (atrás da câmera) maior, coerente
+    // com jogadores/bola. Nas outras câmeras o fator é 1, como sempre.
+    const depthScale = lerp(1, clamp(perspAt(gx, FIELD_MID_Y) / 0.95, 0.72, 1.18),
+        CAM_VERTICALITY * CAM_VERTICALITY);
+    const z = actorViewScale() * depthScale *
+        (camH <= 60 ? 1 : Math.max(0.4, 1 - (camH - 60) * 0.014));
     // Cantos da boca do gol e do fundo, projetados do campo.
     const mouthTop = worldToScreen(gx, GOAL_TOP);
     const mouthBottom = worldToScreen(gx, GOAL_BOTTOM);
@@ -1246,7 +1347,7 @@ function finishMatchSetup() {
     // estatísticas, tempo e cartões da partida anterior (só o fluxo de
     // torneio resetava).
     scoreMyTeam = 0; scoreOppTeam = 0;
-    stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0 };
+    stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0, crosses1: 0, crosses2: 0, headers1: 0, headers2: 0, savesFront: 0, savesSide: 0, savesOver: 0, savesCatch: 0, savesPunch: 0 };
     currentHalf = 1;
     matchTimer = HALF_DURATION;
     teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
@@ -1600,6 +1701,21 @@ function step() {
             if (anyKey) ball.kickoffIdleTimer = 0;
             else if (--ball.kickoffIdleTimer <= 0) ball.owner.tryToKickBall('ai');
         }
+        // Watchdog anti soft-lock do portador da CPU: ninguém segura a
+        // bola por mais de ~12s sem decidir (visto em simulação CPU vs
+        // CPU: partida inteira com a bola presa num jogador só).
+        if (ball.owner && !isHumanPlaying()) {
+            if (ball.ownerStallPlayer === ball.owner) ball.ownerStallFrames = (ball.ownerStallFrames || 0) + 1;
+            else { ball.ownerStallPlayer = ball.owner; ball.ownerStallFrames = 0; }
+            if (ball.ownerStallFrames > 720) {
+                ball.ownerStallFrames = 0;
+                ball.owner.decisionCooldown = 0;
+                ball.owner.dribbleTimer = 0;
+                ball.owner.tryToKickBall('ai');
+            }
+        } else {
+            ball.ownerStallPlayer = null; ball.ownerStallFrames = 0;
+        }
         ball.update();
 
         if (!isGoalScored) {
@@ -1637,7 +1753,6 @@ function step() {
         drawActorsSorted(true);
         ball.draw(ctx);
         drawStadiumOverlay(time);
-        drawChargeBar();
         updateParticles(); drawParticles();
         recordReplayFrame();
     } else if (matchState === 'PENALTIES') {
@@ -1661,6 +1776,10 @@ function step() {
         if (matchState === 'INTRO_ROSTERS') drawIntroRosters(ctx);
         else if (matchState === 'PENALTIES') drawScoreBug();
         else drawScreenHUD();
+        // Barrinha de carga por cima de tudo (inclusive do minimapa, que
+        // antes a escondia quando o jogador estava no centro-baixo da
+        // tela, posição comum na câmera Vertical).
+        if (matchState === 'PLAYING') drawChargeBar();
         if (typeof drawStadiumIntroOverlay === 'function') drawStadiumIntroOverlay();
         drawReplayOverlay();
         drawVarOverlay();
