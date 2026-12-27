@@ -135,15 +135,36 @@ function evaluateAttackOptions(player, nearestOppDist) {
                     pressure * 0.026 + Math.pow(powerShot, 2) * 0.030) * diff.shotErrorMod;
                 const finalAng = ang + (Math.random() * 2 - 1) * err;
                 const power = clamp(14 + chu * 0.050 + powerShot * (5.2 + chu * 0.028), 15.5, 27.5);
-                const targetZ = clamp(11 + powerShot * 27 + (chu - 65) * 0.08 +
-                    (Math.random() * 2 - 1) * (6 + (100 - chu) * 0.12 + powerShot * 6), 4, 58);
-                const flight = clamp(distToGoal / Math.max(8, power * 0.88), 7, 48);
-                const loft = (targetZ + 0.5 * ball.gravity * flight * flight) / flight;
+                // A CPU decide sozinha: rasteiro ou elevado pelo contexto.
+                // Perto: colocado baixo. Longe: bomba rasteira ou elevada
+                // coerente. Goleiro adiantado/deslocado: busca o alto.
+                // O angulo de saida e gerado direto (sem conta de altura-alvo
+                // que criava um lob com apice acima do travessao).
+                const oppGk = allPlayers.find(p => p.teamId !== player.teamId && p.role === 'GK' && !p.isSentOff);
+                const gkAdvanced = oppGk ? clamp((Math.abs(enemyGoalX - oppGk.x) - 60) / 260, 0, 1) : 0;
+                const gkOffLine = oppGk ? clamp(Math.abs(oppGk.y - FIELD_MID_Y) / 130, 0, 1) : 0;
+                let lowChance = distToGoal < 320 ? 0.62 : 0.48;
+                lowChance += (chu < 68 ? 0.12 : 0) - gkAdvanced * 0.30 - gkOffLine * 0.10;
+                lowChance = clamp(lowChance, 0.15, 0.85);
+                const lowShot = Math.random() < lowChance;
+                const errVz = (Math.random() * 2 - 1) * (0.10 + (100 - chu) * 0.009 +
+                    pressure * 0.50 + Math.pow(powerShot, 2) * 0.70);
+                let loft;
+                if (lowShot) {
+                    loft = Math.max(0, power * Math.tan((0.6 + Math.random() * 1.6) * Math.PI / 180) +
+                        Math.abs(errVz) * 0.35);
+                } else {
+                    const launchDeg = 4.5 + far * 4.5 + clamp((chu - 65) / 35, 0, 1) * 2.0 +
+                        gkAdvanced * 2.5;
+                    loft = Math.max(0.4, power * Math.tan(launchDeg * Math.PI / 180) + errVz);
+                }
+                const flight = clamp(distToGoal / Math.max(8, power * 0.97), 5, 60);
+                const targetZ = Math.max(0, loft * flight - 0.5 * ball.gravity * flight * flight);
                 return {
                     tx: player.x + Math.cos(finalAng) * distToGoal,
                     ty: player.y + Math.sin(finalAng) * distToGoal,
                     power, loft,
-                    shot: { charge: powerShot, targetY: cornerY, targetZ, quality: chu }
+                    shot: { charge: powerShot, targetY: cornerY, targetZ, quality: chu, lowShot }
                 };
             }
         });
@@ -263,8 +284,8 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 const passErr = (100 - pas) * 0.0015 * pressureError * diff.passErrorMod;
                 const ang = Math.atan2(ty - player.y, tx - player.x) + (Math.random() * 2 - 1) * passErr;
                 tx = player.x + Math.cos(ang) * d; ty = player.y + Math.sin(ang) * d;
-                const loft = (antiPress || transitionAttack) && d > 640 ? 5.0 :
-                    ((antiPress || transitionAttack) && d > 420 ? 3.4 : 1.8);
+                const loft = (antiPress || transitionAttack) && d > 640 ? 4.0 :
+                    ((antiPress || transitionAttack) && d > 420 ? 2.8 : 1.4);
                 return { tx, ty, power, loft, mate: bestMate };
             }
         });
@@ -316,11 +337,11 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 return {
                     tx, ty,
                     power: clamp(d * 0.031, antiPress ? 18 : 17, antiPress ? 26 : 20),
-                    loft: antiPress ? 5.2 : 4,
+                    loft: antiPress ? 4.2 : 3.2,
                     mate: outlet
                 };
             }
-            return { tx: player.x + player.attackDir * 430, ty: player.y, power: 15, loft: 3.8 };
+            return { tx: player.x + player.attackDir * 430, ty: player.y, power: 15, loft: 3.0 };
         }
     });
 
@@ -491,7 +512,7 @@ class Player {
                         ball.owner = null; ball.intendedReceiver = null; ball.shotInfo = null;
                         ball.vx = this.attackDir * parryPower * (0.45 + Math.random() * 0.35);
                         ball.vy = side * parryPower * (0.72 + Math.random() * 0.48);
-                        ball.vz = 2.4 + Math.random() * 2.6;
+                        ball.vz = 1.8 + Math.random() * 2.0;
                         ball.isSupercharged = false;
                         if (typeof noteBallTouch === 'function') noteBallTouch(this, 'save');
                         this.kickCooldown = 24;
@@ -513,7 +534,7 @@ class Player {
                     ball.owner = null; ball.intendedReceiver = null; ball.shotInfo = null;
                     ball.vx = this.attackDir * (4 + Math.random() * 7);
                     ball.vy = side * (7 + Math.random() * 9);
-                    ball.vz = 2 + Math.random() * 3.5;
+                    ball.vz = 1.6 + Math.random() * 2.6;
                     ball.isSupercharged = false;
                     if (typeof noteBallTouch === 'function') noteBallTouch(this, 'block');
                     this.kickCooldown = 22;
@@ -583,7 +604,14 @@ class Player {
                 this.facingX = Math.cos(newAngle); this.facingY = Math.sin(newAngle);
                 targetVx = this.facingX * moveSpeed; targetVy = this.facingY * moveSpeed;
             }
-            if (keys.d) { this.isChargingShoot = true; this.chargeAmount = Math.min(42, this.chargeAmount + 1); this.shootKeyWasDown = true; }
+            if (keys.d) {
+                if (!this.shootKeyWasDown) this.lowShotCharged = false;
+                this.isChargingShoot = true; this.chargeAmount = Math.min(42, this.chargeAmount + 1); this.shootKeyWasDown = true;
+                if (keys.q) { // Q durante a carga = modificador rasteiro, nao mentalidade
+                    this.lowShotCharged = true;
+                    if (typeof cancelQMentality === 'function') cancelQMentality();
+                }
+            }
             else if (this.shootKeyWasDown) {
                 this.tryToKickBall('shoot');
                 this.isChargingShoot = false; this.chargeAmount = 0; this.shootKeyWasDown = false;
@@ -1133,14 +1161,24 @@ class Player {
             const pressure = clamp((115 - nearestOppDist) / 115, 0, 1);
             const movement = clamp(Math.hypot(this.vx, this.vy) / 3.2, 0, 1.35);
 
-            // Curva contínua: toque curto coloca, meia carga bate forte e
-            // carga máxima vira bomba. CHU aumenta força e controle; pressão,
-            // correria e excesso de carga aumentam o erro e a altura.
+            // Forca separada da elevacao (pedido do Romulo):
+            // - Segurando Q durante a carga: chute RASTEIRO em qualquer
+            //   carga; a barra cheia so aumenta a velocidade, nao a altura.
+            // - Sem Q: o angulo de saida sobe progressivamente com a carga;
+            //   carga maxima pode buscar o angulo ou isolar conforme erro.
             power = 12 + chu * 0.040 + Math.pow(charge, 1.35) * (8.5 + chu * 0.065);
-            const loftMean = 1.6 + Math.pow(charge, 1.5) * (3.4 + chu * 0.018);
-            const loftError = 0.18 + (100 - chu) * 0.012 + pressure * 0.50 +
-                Math.max(0, movement - 0.55) * 0.42 + Math.pow(charge, 2) * 0.55;
-            loft = Math.max(0.8, loftMean + (Math.random() * 2 - 1) * loftError);
+            const lowShot = !!(this.lowShotCharged || (typeof keys !== 'undefined' && keys.q));
+            this.lowShotCharged = false;
+            if (lowShot) {
+                // So um erro minimo pode tirar a bola do chao (apice < ~1).
+                loft = Math.random() * (0.18 + pressure * 0.30 + (100 - chu) * 0.003);
+            } else {
+                const launchDeg = 1.5 + Math.pow(charge, 1.5) * 8.5;
+                const loftError = 0.10 + (100 - chu) * 0.008 + pressure * 0.45 +
+                    Math.max(0, movement - 0.55) * 0.40 + Math.pow(charge, 2) * 0.85;
+                loft = Math.max(0.15, power * Math.tan(launchDeg * Math.PI / 180) +
+                    (Math.random() * 2 - 1) * loftError);
+            }
 
             // A direção do corpo/setas escolhe o lado. Se estiver virado para
             // o gol, a mira é atraída para o canto daquele lado (não para o
@@ -1159,21 +1197,21 @@ class Player {
                 const placement = 28 + Math.abs(this.facingY) * 54 + charge * 18 + clamp((chu - 55) / 44, 0, 1) * 16;
                 targetY = FIELD_MID_Y + side * Math.min(GOAL_HALF + 24, placement);
                 const cornerAngle = Math.atan2(targetY - this.y, enemyGoalX - this.x);
-                aimAngle = lerp(baseAngle, cornerAngle, 0.96);
+                aimAngle = lerp(baseAngle, cornerAngle, 0.55); // respeita mais as setas; mirar no canto busca o angulo
             }
             const inaccuracy = clamp(
                 (100 - chu) * 0.00135 + pressure * 0.034 +
                 Math.max(0, movement - 0.5) * 0.020 + Math.pow(charge, 2) * 0.024,
                 0.004, 0.20);
             const shotAngle = aimAngle + (Math.random() * 2 - 1) * inaccuracy;
-            const flight = clamp(distToGoal / Math.max(8, power * 0.88), 5, 48);
+            const flight = clamp(distToGoal / Math.max(8, power * 0.97), 5, 60);
             const targetZ = Math.max(0, loft * flight - 0.5 * ball.gravity * flight * flight);
 
             if (typeof noteOffsideKick === 'function') noteOffsideKick(this, 'shoot', null);
             if (typeof noteBallTouch === 'function') noteBallTouch(this, 'shot');
             ball.shotInfo = {
                 teamId: this.teamId, shooter: this, power, charge,
-                targetY, targetZ, quality: chu
+                targetY, targetZ, quality: chu, lowShot
             };
             if (matchState === 'PLAYING' && typeof audioManager !== 'undefined') {
                 audioManager.playEffect('kick', clamp(0.30 + charge * 0.70, 0.30, 1));
@@ -1228,7 +1266,7 @@ class Player {
             power = 13 + pas * 0.09 + charge * 0.72;
             tx = this.x + this.facingX * (150 + charge * 8);
             ty = this.y + this.facingY * (150 + charge * 8);
-            loft = 2.2 + charge * 0.08;
+            loft = 1.7 + charge * 0.055;
             this.isChargingLongPass = false; this.chargeAmount = 0;
         } else if (actionType === 'ai') {
             // Mesma Utility AI da decisão de segurar a bola (evaluateAttackOptions),
@@ -1265,7 +1303,8 @@ class Player {
         ball.shotInfo = aiKickType === 'SHOOT' && aiShotInfo ? {
             teamId: this.teamId, shooter: this, power,
             charge: aiShotInfo.charge, targetY: aiShotInfo.targetY,
-            targetZ: aiShotInfo.targetZ, quality: aiShotInfo.quality
+            targetZ: aiShotInfo.targetZ, quality: aiShotInfo.quality,
+            lowShot: !!aiShotInfo.lowShot
         } : null;
         if (matchState === 'PLAYING' && typeof audioManager !== 'undefined') {
             const isShot = actionType === 'launch' || aiKickType === 'SHOOT' || aiKickType === 'CLEAR';
@@ -1618,11 +1657,18 @@ function drawPlayer96(ctx, x, groundY, height, o) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (kit.pattern !== 'referee' && (view === 'back' || view === 'diagBack')) {
         const nx = lean + (view === 'diagBack' ? -0.8 : 0);
+        // Contra-espelha so o texto: o sprite inteiro e virado com
+        // scale(-1,1) conforme a direcao e o numero espelhava junto
+        // (15 lia como 51 espelhado). Assim o numero sempre le certo.
+        ctx.save();
+        ctx.translate(nx, -30.5);
+        if (o.flip) ctx.scale(-1, 1);
         ctx.font = '900 12.5px Arial, sans-serif';
         ctx.lineWidth = 2.4; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.strokeText(String(number), nx, -30.5);
+        ctx.strokeText(String(number), 0, 0);
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(String(number), nx, -30.5);
+        ctx.fillText(String(number), 0, 0);
+        ctx.restore();
     } else if (kit.pattern !== 'referee' && (view === 'front' || view === 'diagFront')) {
         rect(lean - hw + 1.6, -35.2, 2.6, 3.2, kit.trim);                    // escudo
         rect(lean - hw + 2.2, -34.6, 1.4, 2, kit.shirt2 || kit.shirt);

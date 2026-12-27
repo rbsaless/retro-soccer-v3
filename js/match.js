@@ -634,8 +634,8 @@ document.getElementById('btn-next-half').addEventListener('click', () => advance
 // ======================================================
 // TECLADO
 // ======================================================
-const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, e: false, s: false, d: false, a: false };
-const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyS', 'KeyD', 'KeyA'];
+const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, e: false, s: false, d: false, a: false, q: false, w: false };
+const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyS', 'KeyD', 'KeyA', 'KeyQ', 'KeyW'];
 
 window.addEventListener('keydown', (e) => {
     // Navegação pelo carrossel de seleção de time: ← → troca de time, ↑ foca a
@@ -656,6 +656,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyS') keys.s = true;
     if (e.code === 'KeyD') keys.d = true;
     if (e.code === 'KeyA') keys.a = true;
+    if (e.code === 'KeyQ') keys.q = true;
+    if (e.code === 'KeyW') keys.w = true;
     if (typeof handleReplayPenaltyKey === 'function' && handleReplayPenaltyKey(e)) return;
     if (typeof handleTacticsKey === 'function' && handleTacticsKey(e)) return;
     if (e.code === 'KeyT') {
@@ -680,6 +682,9 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyS') keys.s = false;
     if (e.code === 'KeyD') keys.d = false;
     if (e.code === 'KeyA') keys.a = false;
+    if (e.code === 'KeyQ') keys.q = false;
+    if (e.code === 'KeyW') keys.w = false;
+    if (typeof handleTacticsKeyUp === 'function') handleTacticsKeyUp(e);
 });
 
 function lerp(a, b, f) { return a + (b - a) * f; }
