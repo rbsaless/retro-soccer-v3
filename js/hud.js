@@ -192,24 +192,76 @@ function drawScreenHUD() {
     const mapW = 210, mapH = 136, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 24;
     ctx.fillStyle = 'rgba(55,75,110,0.75)';
     ctx.fillRect(mapX, mapY, mapW, mapH);
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(mapX, mapY, mapW, mapH);
-    ctx.beginPath(); ctx.moveTo(mapX + mapW / 2, mapY); ctx.lineTo(mapX + mapW / 2, mapY + mapH); ctx.stroke();
-    ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 22, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(mapX, mapY + mapH * 0.203, 40, mapH * 0.594);
-    ctx.strokeRect(mapX + mapW - 40, mapY + mapH * 0.203, 40, mapH * 0.594);
-    ctx.setLineDash([]);
+    // Minimapa acompanha a orientação da câmera (na Vertical ele fica em
+    // pé, na invertida espelhado); na Clássica é o desenho de sempre.
+    const classicMap = isClassicCameraParams(effectiveCameraParams());
+    let mapPoint;
+    if (classicMap) {
+        mapPoint = (x, y) => ({
+            x: mapX + ((x - FIELD_LEFT) / FIELD_W) * mapW,
+            y: mapY + ((y - FIELD_TOP) / FIELD_H) * mapH,
+        });
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(mapX, mapY, mapW, mapH);
+        ctx.beginPath(); ctx.moveTo(mapX + mapW / 2, mapY); ctx.lineTo(mapX + mapW / 2, mapY + mapH); ctx.stroke();
+        ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeRect(mapX, mapY + mapH * 0.203, 40, mapH * 0.594);
+        ctx.strokeRect(mapX + mapW - 40, mapY + mapH * 0.203, 40, mapH * 0.594);
+        ctx.setLineDash([]);
+    } else {
+        const proj = (x, y) => ({
+            x: (x - FIELD_MID_X) * CAM_AX + (y - FIELD_MID_Y) * CAM_BX,
+            y: (x - FIELD_MID_X) * CAM_AY + (y - FIELD_MID_Y) * CAM_BY,
+        });
+        const corners = [[FIELD_LEFT, FIELD_TOP], [FIELD_RIGHT, FIELD_TOP],
+            [FIELD_RIGHT, FIELD_BOTTOM], [FIELD_LEFT, FIELD_BOTTOM]].map(([x, y]) => proj(x, y));
+        const minPX = Math.min(...corners.map(c => c.x)), maxPX = Math.max(...corners.map(c => c.x));
+        const minPY = Math.min(...corners.map(c => c.y)), maxPY = Math.max(...corners.map(c => c.y));
+        const fit = Math.min(mapW / (maxPX - minPX), mapH / (maxPY - minPY)) * 0.94;
+        mapPoint = (x, y) => {
+            const q = proj(x, y);
+            return { x: mapX + mapW / 2 + q.x * fit, y: mapY + mapH / 2 + q.y * fit };
+        };
+        const poly = (pts, close) => {
+            ctx.beginPath();
+            pts.forEach(([x, y], i) => {
+                const q = mapPoint(x, y);
+                if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+            });
+            if (close) ctx.closePath();
+            ctx.stroke();
+        };
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
+        poly([[FIELD_LEFT, FIELD_TOP], [FIELD_RIGHT, FIELD_TOP], [FIELD_RIGHT, FIELD_BOTTOM], [FIELD_LEFT, FIELD_BOTTOM]], true);
+        poly([[FIELD_MID_X, FIELD_TOP], [FIELD_MID_X, FIELD_BOTTOM]], false);
+        const circlePts = [];
+        for (let i = 0; i <= 24; i++) {
+            const a = i / 24 * Math.PI * 2;
+            circlePts.push([FIELD_MID_X + Math.cos(a) * CENTER_CIRCLE_RADIUS,
+                FIELD_MID_Y + Math.sin(a) * CENTER_CIRCLE_RADIUS]);
+        }
+        poly(circlePts, true);
+        poly([[FIELD_LEFT, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_LEFT + PENALTY_BOX_DEPTH, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_LEFT + PENALTY_BOX_DEPTH, FIELD_MID_Y + PENALTY_BOX_HALF_H],
+            [FIELD_LEFT, FIELD_MID_Y + PENALTY_BOX_HALF_H]], false);
+        poly([[FIELD_RIGHT, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT - PENALTY_BOX_DEPTH, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT - PENALTY_BOX_DEPTH, FIELD_MID_Y + PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT, FIELD_MID_Y + PENALTY_BOX_HALF_H]], false);
+        ctx.setLineDash([]);
+    }
 
     allPlayers.forEach(p => {
         ctx.fillStyle = p.teamId === 1 ? '#3d6bff' : '#ff3b3b';
-        const mx = mapX + ((p.x - FIELD_LEFT) / FIELD_W) * mapW;
-        const my = mapY + ((p.y - FIELD_TOP) / FIELD_H) * mapH;
-        ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+        const q = mapPoint(p.x, p.y);
+        ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     });
     ctx.fillStyle = ball.isSupercharged ? '#FFEA00' : '#FFA500';
-    const bx = mapX + ((ball.x - FIELD_LEFT) / FIELD_W) * mapW, by = mapY + ((ball.y - FIELD_TOP) / FIELD_H) * mapH;
-    ctx.fillRect(bx - 2, by - 2, 4, 4);
+    const bq = mapPoint(ball.x, ball.y);
+    ctx.fillRect(bq.x - 2, bq.y - 2, 4, 4);
 
     // Rodapé de controles da partida (teclas reais do jogo).
     pixelText('SETAS mover · S passe · D chute (Q junto = rasteiro) · E correr · A lançamento/carrinho · T área técnica · Q/W mentalidade · ESC pausa',

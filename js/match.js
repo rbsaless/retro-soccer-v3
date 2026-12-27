@@ -35,56 +35,232 @@ const fy = (p) => FIELD_TOP + p * FIELD_H;
 const persp = (y) => 0.78 + 0.34 * clamp((y - FIELD_TOP) / FIELD_H, 0, 1);
 
 const camera = { x: FIELD_MID_X, y: FIELD_MID_Y };
-function updateCamera(targetX, targetY, ease) {
-    camera.x = lerp(camera.x, targetX, ease);
-    camera.y = lerp(camera.y, targetY, ease);
-    // No ângulo diagonal a câmera pode chegar mais perto das linhas de fundo
-    // do que na vista reta, senão a caixa do gol fica cortada na borda da
-    // tela justamente no ataque (o entorno aparece atrás do gol, como no
-    // Futebol 96).
-    camera.x = clamp(camera.x, FIELD_LEFT + 120, FIELD_RIGHT - 120);
-    camera.y = clamp(camera.y, FIELD_TOP + 120, FIELD_BOTTOM - 120);
-}
 
 // ======================================================
-// CÂMERA DIAGONAL ESTILO FUTEBOL BRASILEIRO 96 (SNES)
+// SISTEMA DE CÂMERAS (pausa > CÂMERA)
 // ======================================================
-// Só a PROJEÇÃO visual muda: posições, física, IA e controles continuam nas
-// coordenadas retas do mundo (x = comprimento, y = largura). O plano do
-// gramado é projetado por uma transformação afim: o eixo do comprimento
-// corre na diagonal da tela (desce para a direita, ~18°) e o eixo da largura
-// desce para a esquerda, comprimido — vista inclinada, meio isométrica, de
-// cima e de lado, como no Futebol 96. Jogadores, juiz e bola NÃO são
-// deformados por essa transformação: só a posição deles é projetada e o
-// sprite continua desenhado em pé, na vertical da tela.
-const CAM_AX = 1.035, CAM_AY = 0.345;   // eixo do comprimento (+x) na tela
-const CAM_BX = -0.313, CAM_BY = 0.534;  // eixo da largura (+y), mais comprimido p/ o estádio entrar no enquadramento
+// A projeção continua sendo uma transformação afim do plano do gramado,
+// mas agora a matriz é gerada a partir de parâmetros (altura, ângulo,
+// direção) em vez de constantes fixas. Presets e configuração manual usam
+// o MESMO motor. Os valores da Clássica 96 reproduzem a matriz antiga
+// (CAM_AX 1.035 / CAM_AY 0.345 / CAM_BX -0.313 / CAM_BY 0.534), então o
+// visual padrão não muda. Jogadores/juiz/bola continuam desenhados em pé,
+// em coordenadas de tela; só a posição é projetada.
+// Parâmetros (unidades da tela MANUAL): height 0-100 (baixa->alta),
+// zoom 35-180 (%), angle -90..35 graus (vertical->lateral->diagonal),
+// inverted (vista do outro lado), focus -100..100 (atrasada->adiantada),
+// smooth 0-100 (segue dura->desliza), dyn/dynAmt zoom dinâmico.
+const CAMERA_CLASSIC_PARAMS = { height: 45, zoom: 100, angle: 18.43, inverted: false, focus: 0, smooth: 60, dyn: false, dynAmt: 50 };
+const CAMERA_PRESETS = [
+    { id: 'classica', name: 'CLÁSSICA 96', desc: 'Diagonal estilo Futebol 96 (padrão)', params: { height: 45, zoom: 100, angle: 18.43, inverted: false, focus: 0, smooth: 60, dyn: false, dynAmt: 50 } },
+    { id: 'tv', name: 'TV', desc: 'Lateral de transmissão, mais reta e baixa', params: { height: 30, zoom: 102, angle: 0, inverted: false, focus: 15, smooth: 65, dyn: false, dynAmt: 50 } },
+    { id: 'tatica', name: 'TÁTICA', desc: 'Bem alta, quase de cima: formações e espaços', params: { height: 100, zoom: 46, angle: 0, inverted: false, focus: 0, smooth: 50, dyn: false, dynAmt: 50 } },
+    { id: 'perto', name: 'PERTO', desc: 'Zoom maior, jogadores grandes, menos campo', params: { height: 38, zoom: 145, angle: 18.43, inverted: false, focus: 25, smooth: 55, dyn: false, dynAmt: 50 } },
+    { id: 'estadio', name: 'ESTÁDIO', desc: 'Zoom aberto: muito campo e torcida', params: { height: 50, zoom: 52, angle: 18.43, inverted: false, focus: 0, smooth: 60, dyn: false, dynAmt: 50 } },
+    { id: 'invertida', name: 'DIAGONAL INVERTIDA', desc: 'A clássica vista do outro lado do estádio', params: { height: 45, zoom: 100, angle: 18.43, inverted: true, focus: 0, smooth: 60, dyn: false, dynAmt: 50 } },
+    { id: 'vertical', name: 'VERTICAL', desc: 'Atrás do gol, atacando para cima da tela', params: { height: 40, zoom: 88, angle: -90, inverted: false, focus: 35, smooth: 65, dyn: false, dynAmt: 50 } },
+    { id: 'dinamica', name: 'DINÂMICA', desc: 'Aproxima perto da área, afasta no meio-campo', params: { height: 45, zoom: 95, angle: 18.43, inverted: false, focus: 20, smooth: 70, dyn: true, dynAmt: 100 } },
+];
+function sanitizeCameraParams(p) {
+    const d = CAMERA_CLASSIC_PARAMS;
+    p = (p && typeof p === 'object') ? p : {};
+    const num = (v, fb, mn, mx) => {
+        const n = Number(v);
+        return isFinite(n) ? Math.max(mn, Math.min(mx, n)) : fb;
+    };
+    return {
+        height: num(p.height, d.height, 0, 100),
+        zoom: num(p.zoom, d.zoom, 35, 180),
+        angle: num(p.angle, d.angle, -90, 35),
+        inverted: !!p.inverted,
+        focus: num(p.focus, d.focus, -100, 100),
+        smooth: num(p.smooth, d.smooth, 0, 100),
+        dyn: !!p.dyn,
+        dynAmt: num(p.dynAmt, d.dynAmt, 0, 100),
+    };
+}
+const CAMERA_STORE_KEY = 'retroSoccerCamera';
+let cameraSelectedId = 'classica';       // câmera confirmada (persistida)
+let cameraManualParams = { ...CAMERA_CLASSIC_PARAMS };
+let cameraMyParams = null;               // "Minha Câmera" salva (ou null)
+try {
+    const savedCam = JSON.parse(localStorage.getItem(CAMERA_STORE_KEY) || '{}');
+    if (savedCam.manual) cameraManualParams = sanitizeCameraParams(savedCam.manual);
+    if (savedCam.minha) cameraMyParams = sanitizeCameraParams(savedCam.minha);
+    const ids = CAMERA_PRESETS.map(c => c.id).concat(['manual', 'minha']);
+    if (ids.indexOf(savedCam.selectedId) !== -1 && (savedCam.selectedId !== 'minha' || cameraMyParams)) {
+        cameraSelectedId = savedCam.selectedId;
+    }
+} catch (e) { /* localStorage indisponível: fica na Clássica */ }
+function saveCameraStore() {
+    try {
+        localStorage.setItem(CAMERA_STORE_KEY, JSON.stringify({
+            selectedId: cameraSelectedId, manual: cameraManualParams, minha: cameraMyParams,
+        }));
+    } catch (e) {}
+}
+function cameraParamsForId(id) {
+    if (id === 'manual') return { ...cameraManualParams };
+    if (id === 'minha' && cameraMyParams) return { ...cameraMyParams };
+    const preset = CAMERA_PRESETS.find(c => c.id === id) || CAMERA_PRESETS[0];
+    return { ...preset.params };
+}
+// Câmera ativa agora (pode ser uma prévia ainda não confirmada no menu).
+let activeCameraId = cameraSelectedId;
+let activeCameraParams = cameraParamsForId(activeCameraId);
+let CAM_AX = 1.035, CAM_AY = 0.345, CAM_BX = -0.313, CAM_BY = 0.534;
+function effectiveCameraParams() {
+    // O trailer de abertura sempre usa o enquadramento clássico.
+    try { if (matchState === 'TRAILER') return CAMERA_CLASSIC_PARAMS; } catch (e) {}
+    if (activeCameraId === 'vertical') {
+        // Atacar para CIMA da tela: se o time 1 ataca para -x nesta etapa,
+        // gira 180° em relação ao preset (vale também no 2º tempo).
+        let attackUp = -90;
+        try { attackUp = (teamDefendingLeft === 1) ? -90 : 90; } catch (e) {}
+        return { ...activeCameraParams, angle: attackUp, inverted: false };
+    }
+    return activeCameraParams;
+}
+function isClassicCameraParams(p) {
+    const c = CAMERA_CLASSIC_PARAMS;
+    return Math.abs(p.height - c.height) < 0.01 && Math.abs(p.angle - c.angle) < 0.01 &&
+        !p.inverted && Math.abs(p.zoom - c.zoom) < 0.01;
+}
+function refreshCameraMatrix() {
+    const p = effectiveCameraParams();
+    const h = p.height / 100;
+    const lenScale = 1.18 - 0.1976 * h;        // eixo do comprimento
+    const widScale = 0.32 + 0.664 * h;         // eixo da largura (altura comprime)
+    // Inclinação artística do eixo da largura: cheia na diagonal clássica,
+    // menor na lateral/vertical para a vista ficar mais reta.
+    const phiDeg = p.angle + (p.inverted ? 180 : 0);
+    let dAng = Math.abs(((phiDeg - 18.43) % 180 + 180) % 180);
+    if (dAng > 90) dAng = 180 - dAng;
+    const skew = Math.max(0, 24 - 26.667 * h) * (0.35 + 0.65 * Math.exp(-Math.pow(dAng / 14, 2)));
+    const phi = phiDeg * Math.PI / 180;
+    const psi = (phiDeg + 90 + skew) * Math.PI / 180;
+    CAM_AX = lenScale * Math.cos(phi); CAM_AY = lenScale * Math.sin(phi);
+    CAM_BX = widScale * Math.cos(psi); CAM_BY = widScale * Math.sin(psi);
+}
+function setPreviewCamera(id, params) {
+    activeCameraId = id;
+    activeCameraParams = sanitizeCameraParams(params || cameraParamsForId(id));
+    refreshCameraMatrix();
+}
+function confirmActiveCamera() {
+    cameraSelectedId = activeCameraId;
+    if (activeCameraId === 'manual') cameraManualParams = { ...activeCameraParams };
+    saveCameraStore();
+    refreshCameraMatrix();
+}
+function cancelPreviewCamera() {
+    activeCameraId = cameraSelectedId;
+    activeCameraParams = cameraParamsForId(activeCameraId);
+    refreshCameraMatrix();
+}
+function cameraZoomFactor() { return effectiveCameraParams().zoom / 100; }
+// Vetor de tela (setas) -> vetor do mundo, para os controles acompanharem
+// a tela em qualquer câmera (cima = sobe na tela, também na Vertical e
+// nas invertidas). Vale para movimento, mira de passe e de reinícios.
+function screenInputToWorld(ix, iy) {
+    refreshCameraMatrix();
+    const det = CAM_AX * CAM_BY - CAM_AY * CAM_BX;
+    if (!det) return { x: ix, y: iy };
+    const wx = (CAM_BY * ix - CAM_BX * iy) / det;
+    const wy = (-CAM_AY * ix + CAM_AX * iy) / det;
+    const len = Math.hypot(wx, wy) || 1;
+    return { x: wx / len, y: wy / len };
+}
+// Escala de perspectiva do sprite: na Clássica é a de sempre (por y do
+// mundo); nas outras câmeras segue a profundidade na tela (perto = maior).
+function perspAt(x, y) {
+    if (isClassicCameraParams(effectiveCameraParams())) return persp(y);
+    const range = (Math.abs(CAM_AY) * FIELD_W + Math.abs(CAM_BY) * FIELD_H) / 2 || 1;
+    const t = clamp(0.5 + depthOf(x, y) / (2 * range), 0, 1);
+    return 0.78 + 0.34 * t;
+}
+// Direção do corpo projetada na tela (escolhe frente/costas/lado do sprite).
+function facingScreenVector(fx, fy) {
+    const svx = fx * CAM_AX + fy * CAM_BX;
+    const svy = fx * CAM_AY + fy * CAM_BY;
+    if (isClassicCameraParams(effectiveCameraParams())) return { x: svx, y: svy };
+    const len = Math.hypot(svx, svy) || 1;
+    return { x: svx / len, y: svy / len };
+}
+refreshCameraMatrix();
+
+function updateCamera(targetX, targetY, ease, applyFocus) {
+    const p = effectiveCameraParams();
+    if (applyFocus && p.focus) {
+        // Foco adiantado/atrasado em relação ao ataque de quem tem a bola.
+        let attackDir = 1;
+        try {
+            if (typeof ball !== 'undefined' && ball.owner) attackDir = ball.owner.attackDir;
+            else if (typeof globalPossession !== 'undefined' && globalPossession === 2) attackDir = (teamDefendingLeft === 2) ? 1 : -1;
+            else attackDir = (teamDefendingLeft === 1) ? 1 : -1;
+        } catch (e) {}
+        targetX += attackDir * (p.focus / 100) * 300;
+    }
+    // Suavidade: 60 reproduz o deslize de sempre; 0 segue duro, 100 desliza.
+    const easeEff = clamp(ease * (1.6 - p.smooth / 100), 0.008, 0.4);
+    camera.x = lerp(camera.x, targetX, easeEff);
+    camera.y = lerp(camera.y, targetY, easeEff);
+    // Limite do centro: no zoom de sempre a câmera chega perto das linhas
+    // (o entorno aparece atrás do gol, como no Futebol 96); com zoom
+    // aberto (Estádio/Tática) o limite aperta para não mostrar vazio
+    // demais fora do estádio.
+    const zf = p.zoom / 100;
+    const insetX = Math.min(760, 120 + Math.max(0, 0.85 - zf) * 1500);
+    const insetY = Math.min(560, 120 + Math.max(0, 0.85 - zf) * 1100);
+    camera.x = clamp(camera.x, FIELD_LEFT + insetX, FIELD_RIGHT - insetX);
+    camera.y = clamp(camera.y, FIELD_TOP + insetY, FIELD_BOTTOM - insetY);
+}
+
 let viewShakeX = 0, viewShakeY = 0, viewZoom = 1;
 let matchViewZoom = 0.62;      // zoom suave da câmera da partida
 let matchSpriteScale = 0.92;   // jogadores/bola/gol não encolhem junto com o campo
 function actorViewScale() { return Math.max(viewZoom, matchSpriteScale || 0); }
-function updateMatchView() {
+function updateMatchView(snap) {
+    const p = effectiveCameraParams();
+    const state = (matchState === 'PAUSED' && matchStateBeforePause) ? matchStateBeforePause : matchState;
     let targetZoom = 0.62;
     let targetSprite = 0.92;
-    if (matchState.startsWith('INTRO_')) {
+    if (state.startsWith('INTRO_')) {
         targetZoom = 0.55;
-        targetSprite = matchState === 'INTRO_DISPERSE' ? 0.92 : 0.80;
-    } else if (matchState === 'PENALTIES') {
+        targetSprite = state === 'INTRO_DISPERSE' ? 0.92 : 0.80;
+    } else if (state === 'PENALTIES') {
         targetZoom = 0.88;
         targetSprite = 0.96;
-    } else if (matchState === 'PLAYING') {
+    } else if (state === 'PLAYING') {
         const edge = clamp(Math.max(
             Math.abs(ball.x - FIELD_MID_X) / (FIELD_W / 2),
             Math.abs(ball.y - FIELD_MID_Y) / (FIELD_H / 2)), 0, 1);
         targetZoom = 0.62 + edge * 0.10; // campo maior na tela; fecha um pouco nas bordas/gols
-    } else if (matchState === 'HALFTIME' || matchState === 'FULLTIME') {
+    } else if (state === 'HALFTIME' || state === 'FULLTIME') {
         targetZoom = 0.68;
         targetSprite = 0.88;
     }
-    matchViewZoom = lerp(matchViewZoom, targetZoom, 0.045);
-    matchSpriteScale = lerp(matchSpriteScale, targetSprite, 0.06);
+    // Zoom da câmera escolhida + zoom dinâmico (aproxima perto da área,
+    // afasta no meio-campo e em contra-ataque rápido).
+    let dynMult = 1;
+    if (p.dyn && state === 'PLAYING' && typeof ball !== 'undefined') {
+        const nearGoal = clamp(Math.abs(ball.x - FIELD_MID_X) / (FIELD_W / 2), 0, 1);
+        const ballSpeed = clamp(Math.hypot(ball.vx || 0, ball.vy || 0) / 18, 0, 1);
+        dynMult = clamp(1 + (p.dynAmt / 100) * ((nearGoal - 0.5) * 0.95 - ballSpeed * 0.14), 0.5, 1.6);
+    }
+    const zf = p.zoom / 100;
+    targetZoom = clamp(targetZoom * zf * dynMult, 0.16, 1.3);
+    targetSprite = clamp(targetSprite * Math.pow(zf, 0.65) * Math.sqrt(dynMult), 0.32, 1.4);
+    if (snap) {
+        matchViewZoom = targetZoom;
+        matchSpriteScale = targetSprite;
+    } else {
+        matchViewZoom = lerp(matchViewZoom, targetZoom, 0.045);
+        matchSpriteScale = lerp(matchSpriteScale, targetSprite, 0.06);
+    }
 }
 function setView(shakeX, shakeY, zoom) {
+    refreshCameraMatrix();
     viewShakeX = shakeX || 0; viewShakeY = shakeY || 0; viewZoom = zoom || 1;
 }
 // Ponto do campo -> ponto da tela (câmera centrada no meio da tela).
@@ -100,7 +276,7 @@ function depthOf(x, y) {
     return (x - camera.x) * CAM_AY + (y - camera.y) * CAM_BY;
 }
 // Aplica a projeção ao contexto: tudo que for desenhado em coordenadas do
-// mundo (gramado, linhas, torcida, linhas do VAR) sai no ângulo diagonal.
+// mundo (gramado, linhas, torcida, linhas do VAR) sai no ângulo da câmera.
 function applyGroundTransform() {
     ctx.setTransform(
         CAM_AX * viewZoom, CAM_AY * viewZoom,
@@ -638,6 +814,7 @@ const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: f
 const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyS', 'KeyD', 'KeyA', 'KeyQ', 'KeyW'];
 
 window.addEventListener('keydown', (e) => {
+    if (typeof cameraMenuOpen !== 'undefined' && cameraMenuOpen) return; // camera-menu.js trata
     // Navegação pelo carrossel de seleção de time: ← → troca de time, ↑ foca a
     // liga (e então ← → trocam de liga), ↓ ou Enter volta/confirma.
     if (matchState === 'TEAM_SEL') {
@@ -673,6 +850,10 @@ window.addEventListener('keydown', (e) => {
     }
 });
 window.addEventListener('keyup', (e) => {
+    if (typeof cameraMenuOpen !== 'undefined' && cameraMenuOpen) {
+        Object.keys(keys).forEach(k => { keys[k] = false; });
+        return;
+    }
     if (GAME_KEYS.indexOf(e.code) !== -1) e.preventDefault();
     if (e.code === 'ArrowUp') keys.ArrowUp = false;
     if (e.code === 'ArrowDown') keys.ArrowDown = false;
@@ -716,6 +897,7 @@ function pauseGame() {
 }
 
 function resumeGame() {
+    if (typeof closeCameraMenu === 'function') closeCameraMenu(false);
     if (matchState !== 'PAUSED' || !matchStateBeforePause) return;
     matchState = matchStateBeforePause;
     matchStateBeforePause = null;
@@ -880,7 +1062,8 @@ const GOAL_BACK_HEIGHT = 46;   // altura do fundo inclinado
 const GOAL_DEPTH_WORLD = 66;  // profundidade da caixa, em unidades do campo
 function drawGoal96(gx, side) {
     const dir = side === 0 ? -1 : 1; // para fora do campo
-    const z = actorViewScale();
+    const camH = effectiveCameraParams().height;
+    const z = actorViewScale() * (camH <= 60 ? 1 : Math.max(0.4, 1 - (camH - 60) * 0.014));
     // Cantos da boca do gol e do fundo, projetados do campo.
     const mouthTop = worldToScreen(gx, GOAL_TOP);
     const mouthBottom = worldToScreen(gx, GOAL_BOTTOM);
@@ -962,7 +1145,7 @@ function drawReferee() {
     // Árbitro no mesmo modelo estilo Futebol 96 dos jogadores: camisa
     // preta com faixa amarela, calção preto, meião preto; cartão sobe na
     // mão quando ele aplica um (referee.cardFlash).
-    const s = persp(referee.y) * 1.35 * actorViewScale();
+    const s = perspAt(referee.x, referee.y) * 1.35 * actorViewScale();
     const sp = worldToScreen(referee.x, referee.y);
     const x = sp.x, y = sp.y;
     const skin = '#c88958', hair = '#241a12';
@@ -970,8 +1153,8 @@ function drawReferee() {
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath(); ctx.ellipse(x, y + 17 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
 
-    const svx = referee.facingX * CAM_AX + referee.facingY * CAM_BX;
-    const svy = referee.facingX * CAM_AY + referee.facingY * CAM_BY;
+    const sv = facingScreenVector(referee.facingX, referee.facingY);
+    const svx = sv.x, svy = sv.y;
     const view = svy < -0.32 ? (Math.abs(svx) > 0.75 ? 'diagBack' : 'back')
         : svy > 0.32 ? (Math.abs(svx) > 0.75 ? 'diagFront' : 'front') : 'side';
     const showingCard = referee.cardFlash > 0;
@@ -1077,7 +1260,7 @@ function finishMatchSetup() {
     allPlayers = []; activePlayer = null; ball.owner = null; ball.lastKickPlayer = null; ball.lastTouchPlayer = null; ball.lastTouchTeam = 0; ball.shotInfo = null; if (typeof resetRestartState === 'function') resetRestartState();
     ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0;
     camera.x = FIELD_MID_X; camera.y = FIELD_MID_Y - 20;
-    matchViewZoom = 0.55; matchSpriteScale = 0.80;
+    matchViewZoom = 0.55 * cameraZoomFactor(); matchSpriteScale = 0.80 * Math.pow(cameraZoomFactor(), 0.65);
 
     // Gera (ou recupera, se já gerado antes) o elenco de 22 jogadores de cada time.
     const squad1 = generateSquadForTeam(myTeamId);
@@ -1355,7 +1538,7 @@ function step() {
     const restartShowing = matchState === 'PLAYING' && !replayShowing && !varShowing && !offsideShowing && typeof updateRestart === 'function' && updateRestart();
     const frozenShowing = replayShowing || varShowing || offsideShowing || restartShowing;
     if (matchState === 'PLAYING' && restartShowing && restartState) { const rc = restartCameraTarget(restartState); updateCamera(rc.x, rc.y, 0.09); }
-    else if (matchState === 'PLAYING' && !frozenShowing) updateCamera(ball.x, ball.y, 0.07);
+    else if (matchState === 'PLAYING' && !frozenShowing) updateCamera(ball.x, ball.y, 0.07, true);
     else if (matchState === 'INTRO_WALK' || matchState === 'INTRO_LINEUP' || matchState === 'INTRO_ROSTERS' || matchState === 'INTRO_DISPERSE') updateCamera(FIELD_MID_X, FIELD_MID_Y - 20, 0.05);
     else if (matchState !== 'PLAYING') updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
 

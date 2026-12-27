@@ -480,10 +480,77 @@ function generateCrowd() {
     });
 }
 
+
+// Torcida em coordenadas de tela (câmeras não-clássicas): na projeção
+// girada/invertida os torcedores e bandeiras desenhados no plano do chão
+// sairiam deitados; aqui ficam em pé, só a posição é projetada. Na
+// Clássica 96 o desenho original (no plano) é mantido intacto.
+function drawCrowdScreen(time) {
+    resetTransform();
+    const excitement = stadiumExcitement;
+    const waveActive = stadiumWaveTimer > 0;
+    const waveCenter = waveActive ? (1 - stadiumWaveTimer / 420) : -10;
+    const sc = clamp(viewZoom / 0.62, 0.55, 1.7);
+    ctx.save();
+    crowdFans.forEach(f => {
+        const sp = worldToScreen(f.x, f.y);
+        if (sp.x < -24 || sp.x > canvas.width + 24 || sp.y < -24 || sp.y > canvas.height + 24) return;
+        let waveBoost = 0;
+        if (waveActive) {
+            let d = Math.abs(f.perim - waveCenter);
+            d = Math.min(d, 1 - d);
+            if (d < 0.075) waveBoost = 1 - d / 0.075;
+        }
+        const bounce = Math.abs(Math.sin(time * (2.2 + excitement * 5.5) * f.speed + f.phase)) *
+            (0.7 + excitement * 3.6 + waveBoost * 8) * sc;
+        ctx.globalAlpha = 0.78 + waveBoost * 0.22;
+        ctx.fillStyle = waveBoost > 0.55 ? '#ffffff' : f.color;
+        ctx.fillRect(sp.x - 1.6 * sc, sp.y - bounce, 3.2 * sc, 4.6 * sc);
+        if (excitement > 0.55 || waveBoost > 0.25) {
+            ctx.fillRect(sp.x - 3.1 * sc, sp.y - bounce - 3.4 * sc, 1.5 * sc, 3.8 * sc);
+            ctx.fillRect(sp.x + 1.6 * sc, sp.y - bounce - 3.4 * sc, 1.5 * sc, 3.8 * sc);
+        }
+    });
+    ctx.globalAlpha = 1;
+    stadiumFlags.forEach(flag => {
+        const sp = worldToScreen(flag.x, flag.y);
+        if (sp.x < -90 || sp.x > canvas.width + 90 || sp.y < -90 || sp.y > canvas.height + 90) return;
+        const wave = Math.sin(time * (3.2 + excitement * 2.4) + flag.phase) * 4 * sc;
+        ctx.strokeStyle = 'rgba(240,240,240,0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y + 20 * sc);
+        ctx.lineTo(sp.x, sp.y - 30 * sc);
+        ctx.stroke();
+        ctx.fillStyle = flag.color;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y - 30 * sc);
+        ctx.quadraticCurveTo(sp.x + 17 * sc, sp.y - 34 * sc + wave, sp.x + 34 * sc, sp.y - 28 * sc + wave * 1.4);
+        ctx.lineTo(sp.x + 34 * sc, sp.y - 11 * sc + wave);
+        ctx.quadraticCurveTo(sp.x + 17 * sc, sp.y - 15 * sc - wave, sp.x, sp.y - 11 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = flag.color2;
+        ctx.fillRect(sp.x + 3 * sc, sp.y - 22 * sc + wave * 0.35, 28 * sc, 4 * sc);
+    });
+    stadiumFlashes.forEach(flash => {
+        const sp = worldToScreen(flash.x, flash.y);
+        const alpha = clamp(flash.life / 7, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 7 + (1 - alpha) * 8, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+}
+
 // Desenha a camada viva da torcida. Deve ser chamada com a transformação
 // do gramado ativa (mesma projeção diagonal do campo).
 function drawCrowd(time) {
     if (crowdFans.length === 0) generateCrowd();
+    if (!isClassicCameraParams(effectiveCameraParams())) { drawCrowdScreen(time); return; }
     const excitement = stadiumExcitement;
     const waveActive = stadiumWaveTimer > 0;
     const waveCenter = waveActive ? (1 - stadiumWaveTimer / 420) : -10;
@@ -794,9 +861,14 @@ function drawStadiumOverlay(time) {
     drawFloodlight(FIELD_LEFT - 305, FIELD_BOTTOM + 215);
     drawFloodlight(FIELD_RIGHT + 305, FIELD_BOTTOM + 215);
     drawPhotographers(time);
-    drawBench(myTeamData, FIELD_MID_X - 255, time, 0);
-    drawBench(oppTeamData, FIELD_MID_X + 255, time, 2.4);
-    drawWarmingReserves(time);
+    // Bancos/reservas são desenhados de frente (tela): na câmera Vertical a
+    // lateral do campo vira a borda direita/esquerda e eles virariam barras
+    // horizontais sobre a arquibancada, então somem só nessa vista.
+    if (Math.abs(CAM_AY) < 0.75) {
+        drawBench(myTeamData, FIELD_MID_X - 255, time, 0);
+        drawBench(oppTeamData, FIELD_MID_X + 255, time, 2.4);
+        drawWarmingReserves(time);
+    }
     drawCornerFlag(FIELD_LEFT, FIELD_TOP, '#ffea00', time);
     drawCornerFlag(FIELD_RIGHT, FIELD_TOP, '#ffea00', time);
     drawCornerFlag(FIELD_LEFT, FIELD_BOTTOM, '#ff3333', time);

@@ -322,6 +322,7 @@ function performManualSubstitution(fieldIndex, benchIndex) {
 const btnPauseLineupEl = document.getElementById('btn-pause-lineup');
 if (btnPauseLineupEl) {
     btnPauseLineupEl.addEventListener('click', () => {
+        if (typeof closeCameraMenu === 'function') closeCameraMenu(false);
         if (pauseOverlayEl) pauseOverlayEl.style.display = 'none';
         openLineupEditor('INGAME', null);
     });

@@ -6,7 +6,7 @@
 <title>Retro Soccer: World Edition</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="assets/logo-retro-soccer-world-edition.png">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=cameras1">
 </head>
 <body>
 <div id="game-container">
@@ -330,11 +330,25 @@
         <div class="side-panel-note">O jogo está parado.</div>
         <div class="menu-buttons side-panel-buttons">
             <button id="btn-resume" class="menu-btn">VOLTAR AO JOGO</button>
+            <button id="btn-pause-camera" class="menu-btn menu-btn-alt">📷 CÂMERA</button>
             <button id="btn-pause-technical" class="menu-btn menu-btn-alt" style="display:none;">ÁREA TÉCNICA (JOGO CONTINUA)</button>
             <button id="btn-pause-lineup" class="menu-btn menu-btn-alt" style="display:none;">ESCALAÇÃO</button>
             <button id="btn-pause-exit" class="menu-btn menu-btn-alt">SAIR PARA O MENU INICIAL</button>
         </div>
     </div>
+
+    <!-- Câmera: painel lateral direito, prévia ao vivo com o jogo congelado -->
+    <aside id="camera-panel" class="side-panel camera-panel" style="display: none;" aria-label="Câmera">
+        <h2 class="side-panel-title">CÂMERA</h2>
+        <div id="camera-note" class="side-panel-note">Setas trocam e a prévia muda na hora. Enter confirma, Esc cancela.</div>
+        <div id="camera-list" class="camera-list"></div>
+        <div id="camera-manual" class="camera-manual" style="display: none;"></div>
+        <div class="camera-actions">
+            <button id="btn-camera-confirm" class="menu-btn">CONFIRMAR</button>
+            <button id="btn-camera-cancel" class="menu-btn menu-btn-alt">CANCELAR</button>
+        </div>
+        <div class="camera-hint">Setas navegar/trocar/ajustar · Enter confirmar · Esc cancelar</div>
+    </aside>
 
     <!-- Área Técnica: painel lateral, jogo continua acontecendo -->
     <aside id="technical-panel" class="side-panel technical-panel" style="display: none;" aria-label="Área técnica">
@@ -409,18 +423,19 @@
 <script src="js/squad.js"></script>
 <script src="js/cointoss.js"></script>
 <script src="js/audio-manager.js"></script>
-<script src="js/match.js"></script>
-<script src="js/lineup.js"></script>
+<script src="js/match.js?v=cameras1"></script>
+<script src="js/camera-menu.js?v=cameras1"></script>
+<script src="js/lineup.js?v=cameras1"></script>
 <script src="js/technical-area.js"></script>
 <script src="js/tactics.js"></script>
 <script src="js/rl-weights.js"></script>
 <script src="js/rl-brain.js"></script>
-<script src="js/player.js"></script>
-<script src="js/ball.js"></script>
-<script src="js/restarts.js"></script>
+<script src="js/player.js?v=cameras1"></script>
+<script src="js/ball.js?v=cameras1"></script>
+<script src="js/restarts.js?v=cameras1"></script>
 <script src="js/animation.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/stadium96.js"></script>
+<script src="js/hud.js?v=cameras1"></script>
+<script src="js/stadium96.js?v=cameras1"></script>
 <script src="js/replay-penalties.js"></script>
 <script src="js/offside-var.js"></script>
 <script src="js/tournaments.js"></script>

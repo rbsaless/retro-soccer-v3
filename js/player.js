@@ -586,6 +586,10 @@ class Player {
             if (keys.ArrowLeft) ix = -1;
             if (keys.ArrowRight) ix = 1;
             if (ix !== 0 || iy !== 0) {
+                // Controles relativos à TELA em qualquer câmera: a seta
+                // vira vetor do mundo pela inversa da projeção atual.
+                const w = screenInputToWorld(ix, iy);
+                ix = w.x; iy = w.y;
                 // Em vez de virar instantaneamente para a direção do input (o que fazia
                 // qualquer combinação de teclas virar direto pra diagonal), giramos o
                 // "facing" do jogador aos poucos, como uma curva de direção suave.
@@ -1229,7 +1233,7 @@ class Player {
             let aimX = this.facingX, aimY = this.facingY;
             const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
             const ky = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
-            if (kx !== 0 || ky !== 0) { const kl = Math.hypot(kx, ky); aimX = kx / kl; aimY = ky / kl; }
+            if (kx !== 0 || ky !== 0) { const w = screenInputToWorld(kx, ky); aimX = w.x; aimY = w.y; }
             let best = null, bestScore = -Infinity;
             allPlayers.forEach(p => {
                 if (p.teamId === this.teamId && p !== this) {
@@ -1332,7 +1336,7 @@ class Player {
         // o sprite continua em pé, sem rotação nem deformação. Na cena de
         // campeão do trailer as coordenadas já são de tela (screenSpace).
         const sp = this.screenSpace ? { x: this.x, y: this.y } : worldToScreen(this.x, this.y);
-        const s = persp(this.y) * 1.35 * (this.screenSpace ? 1 : actorViewScale());
+        const s = (this.screenSpace ? persp(this.y) : perspAt(this.x, this.y)) * 1.35 * (this.screenSpace ? 1 : actorViewScale());
         const x = sp.x, y = sp.y;
         const celebrating = isGoalScored && this.teamId === celebrationTeamId;
         const jump = celebrating ? Math.abs(Math.sin(Date.now() / 130 + this.animPhase)) * 5 : 0;
@@ -1361,8 +1365,8 @@ class Player {
         // Modelo estilo Futebol 96 aprovado pelo Rômulo, agora em todos
         // os jogadores (linha e goleiros). Direção segue o vetor de
         // movimento projetado na câmera diagonal.
-        const svx = this.facingX * CAM_AX + this.facingY * CAM_BX;
-        const svy = this.facingX * CAM_AY + this.facingY * CAM_BY;
+        const sv = facingScreenVector(this.facingX, this.facingY);
+        const svx = sv.x, svy = sv.y;
         const view = svy < -0.32 ? (Math.abs(svx) > 0.75 ? 'diagBack' : 'back')
             : svy > 0.32 ? (Math.abs(svx) > 0.75 ? 'diagFront' : 'front') : 'side';
         const isGK = this.role === 'GK';

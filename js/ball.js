@@ -169,7 +169,7 @@ const ball = {
         // Posição projetada pela câmera diagonal; altura (z) sobe na vertical
         // da tela e a sombra fica no ponto projetado do gramado, como no
         // Futebol 96 (a distância bola-sombra mostra a altura).
-        const s = persp(this.y) * actorViewScale();
+        const s = perspAt(this.x, this.y) * actorViewScale();
         const sp = worldToScreen(this.x, this.y);
         const drawX = sp.x, drawY = sp.y - this.z * actorViewScale();
         const r = this.radius * s;
