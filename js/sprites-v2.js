@@ -12,17 +12,20 @@
 // ======================================================
 (function () {
     const FRAME_W = 160, FRAME_H = 192, FEET_Y = 178, BODY_H = 150; // corpo ~y28..178
+    // Versão nas URLs: força baixar as folhas novas mesmo se o navegador
+    // tiver em cache as antigas (1280x768) da versão anterior da branch.
+    const SHEET_VERSION = '?v=3';
     const BASES = {
         rubro_negro: {
-            src: 'assets/sprites/sprites_v2_rubro_negro.png',
+            src: 'assets/sprites/sprites_v2_rubro_negro.png' + SHEET_VERSION,
             skin: [150, 96, 66], hair: [34, 25, 22],
         },
         amarelo: {
-            src: 'assets/sprites/sprites_v2_amarelo.png',
+            src: 'assets/sprites/sprites_v2_amarelo.png' + SHEET_VERSION,
             skin: [190, 130, 90], hair: [66, 44, 28],
         },
         azul: {
-            src: 'assets/sprites/sprites_v2_azul.png',
+            src: 'assets/sprites/sprites_v2_azul.png' + SHEET_VERSION,
             skin: [222, 170, 130], hair: [150, 108, 60],
         },
     };
@@ -30,8 +33,17 @@
     let sheetsLoaded = 0, sheetsFailed = 0;
     const SHEETS_TOTAL = Object.keys(BASES).length * 2;
     function trackSheet(img, src) {
-        img.onload = () => { sheetsLoaded++; };
+        let retried = false;
+        img.onload = () => {
+            if (imgReady(img)) { sheetsLoaded++; return; }
+            // Carregou mas não é uma folha válida (ex.: cache estranho):
+            // tenta uma vez com cache-bust antes de desistir.
+            if (!retried) { retried = true; img.src = src + '&retry=1'; return; }
+            sheetsFailed++;
+            console.error('[sprites-v2] Folha inválida:', src, img.naturalWidth, img.naturalHeight);
+        };
         img.onerror = () => {
+            if (!retried) { retried = true; img.src = src + '&retry=1'; return; }
             sheetsFailed++;
             console.error('[sprites-v2] Falha ao carregar folha:', src);
         };
@@ -58,8 +70,17 @@
         return 'loading';
     }
 
+    // Tolerante à resolução: aceita folha 2560x1536 (quadro 160x192) e
+    // também a antiga 1280x768 (quadro 80x96) vinda de cache. Nunca cair
+    // no modelo antigo só porque a folha veio em outra resolução.
     function imgReady(img) {
-        return !!(img && img.complete && img.naturalWidth >= FRAME_W * 16);
+        if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+        const fw = img.naturalWidth / 16, fh = img.naturalHeight / 8;
+        return fw >= 40 && fh >= 48 && Math.abs(fw / fh - FRAME_W / FRAME_H) < 0.08;
+    }
+    // Escala da folha real em relação à original (1 = 2560, 0.5 = 1280).
+    function sheetScale(img) {
+        return img && img.naturalWidth ? img.naturalWidth / (FRAME_W * 16) : 1;
     }
     function baseReady(name) { return imgReady(images[name]); }
     function extraReady(name) { return imgReady(extraImages[name]); }
@@ -164,7 +185,8 @@
     const FRAME_CACHE_MAX = 600; // quadros em resolução cheia: teto de memória
 
     function recoloredFrame(base, dir, col, kit, skinHex, hairHex, longSleeve, extra) {
-        const key = [base, extra ? 'x' : '', dir, col, kit.shirt, kit.shirt2, kit.pattern,
+        const sheetImg = extra ? extraImages[base] : images[base];
+        const key = [base, extra ? 'x' : '', sheetImg ? sheetImg.naturalWidth : 0, dir, col, kit.shirt, kit.shirt2, kit.pattern,
             kit.shorts, kit.sock, kit.trim, skinHex, hairHex,
             longSleeve ? 1 : 0].join('|');
         let spr = frameCache.get(key);
@@ -174,7 +196,9 @@
             const c = document.createElement('canvas');
             c.width = FRAME_W; c.height = FRAME_H;
             const g = c.getContext('2d', { willReadFrequently: true });
-            g.drawImage(extra ? extraImages[base] : images[base], col * FRAME_W, dir * FRAME_H, FRAME_W, FRAME_H,
+            const ss = sheetScale(sheetImg);
+            g.imageSmoothingEnabled = ss < 1; // folha antiga menor: amplia suave p/ o quadro cheio
+            g.drawImage(sheetImg, col * FRAME_W * ss, dir * FRAME_H * ss, FRAME_W * ss, FRAME_H * ss,
                 0, 0, FRAME_W, FRAME_H);
             const img = g.getImageData(0, 0, FRAME_W, FRAME_H);
             const d = img.data;
