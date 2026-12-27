@@ -437,7 +437,10 @@ function refreshTeamCard() {
 
     teamCardNameEl.textContent = t.name;
     teamCardNameEl.style.color = getOverallColor(t.overall);
-    teamSpriteEl.innerHTML = spriteSvgForTeam(t);
+    if (!renderTeamSpriteCanvas(teamSpriteEl, t, 190, 238)) {
+        teamSpriteEl.innerHTML = spriteSvgForTeam(t);
+        setTimeout(refreshTeamCard, 600);
+    }
     teamCardFooterEl.textContent = teamFooterLabelFor(id);
 
     const starCount = clamp(Math.round(t.overall / 20), 1, 5);
@@ -981,14 +984,14 @@ function drawReferee() {
     const pose = showingCard ? 'card' : referee.moving ? 'run' : 'stand';
     const refKit = { shirt: '#15151c', shirt2: '#FFEA00', pattern: 'referee', shorts: '#0b0b10', sock: '#15151c', trim: '#FFEA00' };
     const drewRef = typeof drawPlayerSpriteV2 === 'function' &&
-        drawPlayerSpriteV2(ctx, x, y + 17 * s, 58 * s, {
+        drawPlayerSpriteV2(ctx, x, y + 17 * s, 70 * s, {
             svx, svy, pose, flip: svx < 0, phase: referee.animPhase,
             stateObj: referee, number: null, skin, hair, kit: refKit,
         });
     if (!drewRef) {
         ctx.fillStyle = 'rgba(0,0,0,0.38)';
         ctx.beginPath(); ctx.ellipse(x, y + 17 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
-        drawPlayer96Cached(ctx, x, y + 17 * s, 56 * s, {
+        drawPlayer96Cached(ctx, x, y + 17 * s, 68 * s, {
             view, pose, flip: svx < 0, phase: referee.animPhase,
             number: 0, skin, hair, kit: refKit,
         });
@@ -1347,7 +1350,28 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
+let spritesWaitStartedAt = 0;
 function step() {
+    // Não começa entrada/partida com o modelo antigo só porque as
+    // folhas do pack ainda estão baixando: espera com aviso na tela.
+    // Se alguma folha falhar (status 'error') ou demorar demais,
+    // segue com o fallback, sem travar.
+    if (typeof playerSpritesV2Status === 'function' &&
+        playerSpritesV2Status() === 'loading' &&
+        (matchState.startsWith('INTRO_') || matchState === 'PLAYING' || matchState === 'PENALTIES')) {
+        if (!spritesWaitStartedAt) spritesWaitStartedAt = Date.now();
+        if (Date.now() - spritesWaitStartedAt < 20000) {
+            ctx.save();
+            ctx.fillStyle = '#0d2a18';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '16px "Press Start 2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CARREGANDO JOGADORES...', canvas.width / 2, canvas.height / 2);
+            ctx.restore();
+            return;
+        }
+    } else spritesWaitStartedAt = 0;
     const time = Date.now() / 1000;
 
     let dEng = Infinity, dFla = Infinity, cEng = null, cFla = null;
@@ -1516,12 +1540,40 @@ const MENU_SHOWCASE_SECONDS = 30;
 let menuShowcaseIndex = 0;
 let menuShowcaseElapsed = 0;
 
+// Jogador grande do pack (menu/seleção de time) num canvas, com o
+// uniforme do time. Retorna false se as folhas ainda não carregaram.
+function renderTeamSpriteCanvas(wrap, team, w, h) {
+    if (!wrap || typeof drawPlayerSpriteV2 !== 'function') return false;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    if (c.style) { c.style.width = '100%'; c.style.height = '100%'; c.style.imageRendering = 'pixelated'; }
+    const g = c.getContext('2d');
+    const drew = drawPlayerSpriteV2(g, w / 2, h - 8, h * 0.92, {
+        dir: 0, pose: 'stand', smooth: false, number: 10,
+        skin: '#c88958', hair: '#241a12',
+        kit: {
+            shirt: team.shirt, shirt2: team.shirt2 || team.trim,
+            pattern: team.pattern || 'solid', shorts: team.shorts,
+            sock: team.sock, trim: team.trim,
+        },
+    });
+    if (!drew) return false;
+    wrap.innerHTML = '';
+    wrap.appendChild(c);
+    return true;
+}
 function renderMenuShowcase() {
     const wrap = document.getElementById('menu-showcase-player');
     if (!wrap || MENU_SHOWCASE_TEAMS.length === 0) return;
     const [id, kind] = MENU_SHOWCASE_TEAMS[menuShowcaseIndex % MENU_SHOWCASE_TEAMS.length];
     const team = teamsData[id];
-    wrap.innerHTML = spriteSvgForTeam(team);
+    if (!renderTeamSpriteCanvas(wrap, team, 238, 298)) {
+        wrap.innerHTML = spriteSvgForTeam(team);
+        setTimeout(() => {
+            const menu = document.getElementById('main-menu');
+            if (menu && menu.style.display !== 'none') renderMenuShowcase();
+        }, 600);
+    }
     wrap.classList.remove('swap');
     void wrap.offsetWidth; // reinicia a animação de troca
     wrap.classList.add('swap');

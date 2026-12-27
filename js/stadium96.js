@@ -780,12 +780,12 @@ function drawWarmingReserves(time) {
         const skin = ['#e0a97a', '#8d5a3b', '#c88958', '#6e4028'][i];
         const runDir = Math.cos(time * 0.55 + runner.phase) < 0 ? -1 : 1;
         const drew = typeof drawPlayerSpriteV2 === 'function' &&
-            drawPlayerSpriteV2(ctx, p.x, p.y + 16, 44, {
+            drawPlayerSpriteV2(ctx, p.x, p.y + 16, 53, {
                 dir: runDir < 0 ? 6 : 2, pose: 'run', flip: runDir < 0,
                 phase: time * 5.2 + runner.phase, number: 12 + i,
                 skin, hair: '#1c1410', kit,
             });
-        if (!drew) drawPlayer96Cached(ctx, p.x, p.y + 16, 42, {
+        if (!drew) drawPlayer96Cached(ctx, p.x, p.y + 16, 51, {
             view: 'side', pose: 'run', flip: runDir < 0,
             phase: time * 9 + runner.phase, number: 12 + i,
             skin, hair: '#1c1410', longSleeve: false, gloves: false, kit,

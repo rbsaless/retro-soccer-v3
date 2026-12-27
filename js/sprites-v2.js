@@ -1,16 +1,17 @@
 // ======================================================
 // JOGADOR SPRITES V2 (pack enviado pelo Rômulo)
-// Folhas 1280x768 otimizadas (metade da original): quadro 80x96,
-// grade 16 colunas x 8 linhas. Linhas = 8 direções; colunas =
-// parado(2), correndo(8), chute(4), comemorando(2). Pés em y=89
-// do quadro (178 na folha original 160x192).
+// Folhas na resolução original 2560x1536 (quantização leve de 256
+// cores, sem reduzir): quadro 160x192, grade 16 colunas x 8 linhas.
+// Linhas = 8 direções; colunas = parado(2), correndo(8), chute(4),
+// comemorando(2). Pés em y=178 do quadro. Desenho sem suavização
+// (nearest-neighbor) p/ manter o pixel art nítido da prévia do pack.
 // A folha-base é escolhida pelo padrão do uniforme e recolorida
 // quadro a quadro (com cache) para as cores do time, preservando
 // o sombreamento. Se as folhas não carregarem, retorna false e
 // quem chamou usa o modelo desenhado por código (drawPlayer96).
 // ======================================================
 (function () {
-    const FRAME_W = 80, FRAME_H = 96, FEET_Y = 89, BODY_H = 75; // corpo ~y14..89
+    const FRAME_W = 160, FRAME_H = 192, FEET_Y = 178, BODY_H = 150; // corpo ~y28..178
     const BASES = {
         rubro_negro: {
             src: 'assets/sprites/sprites_v2_rubro_negro.png',
@@ -26,18 +27,36 @@
         },
     };
     const images = {}, extraImages = {};
+    let sheetsLoaded = 0, sheetsFailed = 0;
+    const SHEETS_TOTAL = Object.keys(BASES).length * 2;
+    function trackSheet(img, src) {
+        img.onload = () => { sheetsLoaded++; };
+        img.onerror = () => {
+            sheetsFailed++;
+            console.error('[sprites-v2] Falha ao carregar folha:', src);
+        };
+        img.src = src;
+        if (img.decode) img.decode().catch(() => {});
+        return img;
+    }
     Object.keys(BASES).forEach(name => {
         try {
             const img = new Image();
             img.decoding = 'async';
-            img.src = BASES[name].src;
-            images[name] = img;
+            images[name] = trackSheet(img, BASES[name].src);
             const extra = new Image();
             extra.decoding = 'async';
-            extra.src = BASES[name].src.replace('.png', '_extra.png');
-            extraImages[name] = extra;
-        } catch (e) { images[name] = null; extraImages[name] = null; }
+            extraImages[name] = trackSheet(extra, BASES[name].src.replace('.png', '_extra.png'));
+        } catch (e) { images[name] = null; extraImages[name] = null; sheetsFailed += 2; }
     });
+    // 'loading' enquanto alguma folha ainda baixa (a entrada/partida
+    // espera, em vez de cair no modelo antigo); 'error' se alguma
+    // falhar (aí o fallback antigo assume, sem travar o jogo).
+    function sheetsStatus() {
+        if (sheetsFailed > 0) return 'error';
+        if (sheetsLoaded >= SHEETS_TOTAL) return 'ready';
+        return 'loading';
+    }
 
     function imgReady(img) {
         return !!(img && img.complete && img.naturalWidth >= FRAME_W * 16);
@@ -142,7 +161,7 @@
     }
 
     const frameCache = new Map();
-    const FRAME_CACHE_MAX = 1400;
+    const FRAME_CACHE_MAX = 600; // quadros em resolução cheia: teto de memória
 
     function recoloredFrame(base, dir, col, kit, skinHex, hairHex, longSleeve, extra) {
         const key = [base, extra ? 'x' : '', dir, col, kit.shirt, kit.shirt2, kit.pattern,
@@ -175,9 +194,18 @@
                     const i = (py * FRAME_W + px) * 4;
                     const a = d[i + 3];
                     if (a < 12) continue;
-                    const x = px * 2, y = py * 2; // coords da folha original
+                    const x = px, y = py; // coords da folha original 160x192
                     let mat = classify(base, dir, d[i], d[i + 1], d[i + 2], a, x, y);
-                    if (!mat || mat === 'keep') continue;
+                    if (mat === 'keep') {
+                        // Contorno marcado como na prévia: escurece e
+                        // firma o alfa do fio escuro (sombra fica intacta).
+                        if (y <= 158 && a < 210 && lum(d[i], d[i + 1], d[i + 2]) < 95) {
+                            d[i] *= 0.72; d[i + 1] *= 0.72; d[i + 2] *= 0.72;
+                            d[i + 3] = Math.min(255, a * 1.7);
+                        }
+                        continue;
+                    }
+                    if (!mat) continue;
                     // Goleiro: manga comprida (braço vira camisa) e luva
                     // branca na mão.
                     if (longSleeve && mat === 'skin' && y >= 54 && y < 118 &&
@@ -197,14 +225,27 @@
                     if (!target) continue;
                     // Preserva o sombreamento: escala a cor-alvo pela
                     // luminância do pixel original.
-                    const f = Math.max(0.30, Math.min(1.38, lum(d[i], d[i + 1], d[i + 2]) / Math.max(18, ref)));
-                    d[i] = Math.min(255, target[0] * f);
-                    d[i + 1] = Math.min(255, target[1] * f);
-                    d[i + 2] = Math.min(255, target[2] * f);
+                    // Contraste um pouco maior que o sombreamento cru,
+                    // p/ cor chapada e viva como na prévia (sem lavar).
+                    let f = Math.max(0.26, Math.min(1.45, lum(d[i], d[i + 1], d[i + 2]) / Math.max(18, ref)));
+                    f = Math.pow(f, 1.18) * 1.04;
+                    let rr = target[0] * f, gg = target[1] * f, bb = target[2] * f;
+                    const avg = (rr + gg + bb) / 3, satBoost = 1.16;
+                    d[i] = Math.max(0, Math.min(255, avg + (rr - avg) * satBoost));
+                    d[i + 1] = Math.max(0, Math.min(255, avg + (gg - avg) * satBoost));
+                    d[i + 2] = Math.max(0, Math.min(255, avg + (bb - avg) * satBoost));
                 }
             }
             g.putImageData(img, 0, 0);
-            spr = c;
+            // Variante metade (80x96) por amostragem nearest: é a grade
+            // de 1px por unidade do modelo; em campo, desenhada perto de
+            // 1:1 sem suavizar, lê como o pixel art da prévia.
+            const half = document.createElement('canvas');
+            half.width = FRAME_W / 2; half.height = FRAME_H / 2;
+            const hg = half.getContext('2d');
+            hg.imageSmoothingEnabled = false;
+            hg.drawImage(c, 0, 0, half.width, half.height);
+            spr = { full: c, half };
             if (frameCache.size >= FRAME_CACHE_MAX) frameCache.clear();
             frameCache.set(key, spr);
             return spr;
@@ -304,18 +345,19 @@
         if (!spr) return false;
 
         const scale = height / BODY_H;
-        const dw = FRAME_W * scale, dh = FRAME_H * scale;
+        const dw = Math.round(FRAME_W * scale), dh = Math.round(FRAME_H * scale);
+        const sprImg = dh <= 118 ? spr.half : spr.full;
         const pose = o.pose || 'stand';
         let rot = 0, yOff = 0;
         if (pose === 'goalSlide') { rot = (o.flip ? 1 : -1) * 0.30; yOff = height * 0.16; }
         else if (pose === 'celebrate' && col === 15) yOff = -height * 0.045; // pulinho
 
         ctx.save();
-        ctx.translate(x, groundY + yOff);
+        ctx.translate(Math.round(x), Math.round(groundY + yOff));
         if (rot) ctx.rotate(rot);
         if (o.diveFlip) ctx.scale(-1, 1); // mergulho p/ o outro lado
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(spr, -dw / 2, -FEET_Y * scale, dw, dh);
+        ctx.imageSmoothingEnabled = false; // pixel art nítido, sem borrar
+        ctx.drawImage(sprImg, -Math.round(dw / 2), -Math.round(FEET_Y * scale), dw, dh);
 
         // Número real nas costas (o embutido foi apagado na recolorização),
         // sempre legível, sem espelhar.
@@ -323,8 +365,8 @@
             o.number != null && pose !== 'fall' && pose !== 'gkDive' && pose !== 'tackle' && pose !== 'header') {
             const nx = (dir === 3 ? height * 0.055 : dir === 5 ? -height * 0.055 : 0) * (o.diveFlip ? -1 : 1);
             const ny = -height * 0.665;
-            const fs = height * (String(o.number).length > 1 ? 0.20 : 0.23);
-            ctx.font = `900 ${fs}px Arial, sans-serif`;
+            const fs = height * (String(o.number).length > 1 ? 0.16 : 0.19);
+            ctx.font = `${Math.round(fs)}px "Press Start 2P", Arial, sans-serif`;
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.lineWidth = Math.max(1.4, fs * 0.16);
             ctx.strokeStyle = 'rgba(0,0,0,0.82)';
@@ -338,4 +380,5 @@
 
     window.drawPlayerSpriteV2 = drawPlayerSpriteV2;
     window.playerSpritesV2Ready = anyReady;
+    window.playerSpritesV2Status = sheetsStatus;
 })();

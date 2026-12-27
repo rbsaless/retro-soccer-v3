@@ -1456,7 +1456,7 @@ class Player {
         // Modelo novo do pack de sprites (8 direções, corrida de 8 quadros,
         // chute em 4 tempos, comemoração). A folha já traz a sombra.
         const drewSprite = typeof drawPlayerSpriteV2 === 'function' &&
-            drawPlayerSpriteV2(ctx, x, y + 17 * s - jump, 58 * s, {
+            drawPlayerSpriteV2(ctx, x, y + 17 * s - jump, 70 * s, {
                 svx, svy, pose, flip: svx < 0, phase: this.animPhase,
                 poseTimer: this.poseTimer, poseDuration: this.poseDuration,
                 charge: clamp((this.chargeAmount || 0) / 42, 0, 1),
@@ -1472,7 +1472,7 @@ class Player {
         if (!drewSprite) {
             ctx.fillStyle = 'rgba(0,0,0,0.38)';
             ctx.beginPath(); ctx.ellipse(x, y + 17 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
-            drawPlayer96Cached(ctx, x, y + 17 * s - jump, 56 * s, {
+            drawPlayer96Cached(ctx, x, y + 17 * s - jump, 68 * s, {
                 view, pose: pose === 'kickPrep' ? 'kick' : pose,
                 flip: svx < 0, phase: this.animPhase,
                 number: this.number, skin: this.skinTone, hair: this.hairColor,
