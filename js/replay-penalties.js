@@ -483,12 +483,12 @@ function setupPenaltyKick() {
     allPlayers.forEach(p => {
         p.isActive = false;
         p.moving = false;
-        if (p === ps.shooter) { p.x = spotX - 95; p.y = FIELD_MID_Y + 46; p.facingX = 1; p.facingY = -0.3; }
+        if (p === ps.shooter) { p.x = spotX - 112; p.y = FIELD_MID_Y + 54; p.facingX = 1; p.facingY = -0.3; }
         else if (p === ps.goalkeeper) { p.x = FIELD_RIGHT - 26; p.y = FIELD_MID_Y; p.facingX = -1; p.facingY = 0; }
         else {
             const idx = allPlayers.indexOf(p);
             p.x = FIELD_MID_X - 240 + (p.teamId === 1 ? 0 : 130) + (idx % 5) * 26;
-            p.y = FIELD_MID_Y - 260 + Math.floor(idx / 2) * 46;
+            p.y = FIELD_MID_Y - 320 + Math.floor(idx / 2) * 56;
             p.facingX = 1; p.facingY = 0;
         }
     });
@@ -497,7 +497,7 @@ function setupPenaltyKick() {
     ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.isSupercharged = false; ball.trail = [];
     // Enquadramento no ângulo diagonal: gol em caixa inteiro na tela,
     // cobrador e bola à esquerda dele.
-    camera.x = FIELD_RIGHT - 202; camera.y = FIELD_MID_Y + 104;
+    camera.x = FIELD_RIGHT - 255; camera.y = FIELD_MID_Y + 128;
     renderPenaltyPanel();
 }
 
@@ -533,11 +533,11 @@ function beginPenaltyAnimation() {
     ps.phase = 'ANIM';
     ps.timer = 78;
     const spotX = FIELD_RIGHT - PENALTY_SPOT_DIST;
-    let targetY = FIELD_MID_Y + (ps.target.col - 1) * 74;
-    let targetZ = ps.target.row === 1 ? 34 : 7;
+    let targetY = FIELD_MID_Y + (ps.target.col - 1) * 88;
+    let targetZ = ps.target.row === 1 ? 39 : 8;
     if (ps.outcome === 'MISS') {
         // Para fora: ao lado da trave ou por cima do travessão.
-        if (ps.target.col === 1 || Math.random() < 0.45) targetZ = 52;
+        if (ps.target.col === 1 || Math.random() < 0.45) targetZ = 60;
         else targetY = FIELD_MID_Y + (ps.target.col === 0 ? -1 : 1) * (GOAL_HALF + 34);
     }
     ps.animFrom = { x: spotX, y: FIELD_MID_Y, z: 0 };
@@ -579,8 +579,8 @@ function updatePenaltyShootout() {
     const ps = penaltyShootout;
     if (!ps) return;
     // Câmera fixa na área da cobrança (enquadramento diagonal, ver setup).
-    camera.x = FIELD_RIGHT - 202;
-    camera.y = FIELD_MID_Y + 104;
+    camera.x = FIELD_RIGHT - 255;
+    camera.y = FIELD_MID_Y + 128;
 
     if (ps.phase === 'AIM') {
         if (ps.shooter) ps.shooter.animPhase += 0.06;
@@ -598,8 +598,8 @@ function updatePenaltyShootout() {
         if (ps.shooter) {
             if (t < 0.32) {
                 const run = t / 0.32;
-                ps.shooter.x = lerp(spotX - 95, spotX - 24, run);
-                ps.shooter.y = lerp(FIELD_MID_Y + 46, FIELD_MID_Y + 8, run);
+                ps.shooter.x = lerp(spotX - 112, spotX - 28, run);
+                ps.shooter.y = lerp(FIELD_MID_Y + 54, FIELD_MID_Y + 10, run);
                 ps.shooter.moving = true;
                 ps.shooter.animPhase += 0.42;
             } else {
@@ -627,7 +627,7 @@ function updatePenaltyShootout() {
             }
             if (ps.goalkeeper) {
                 const diveT = clamp((t - 0.36) / 0.34, 0, 1);
-                ps.goalkeeper.y = lerp(FIELD_MID_Y, FIELD_MID_Y + (ps.dive.col - 1) * 74, diveT);
+                ps.goalkeeper.y = lerp(FIELD_MID_Y, FIELD_MID_Y + (ps.dive.col - 1) * 88, diveT);
                 ps.goalkeeper.x = FIELD_RIGHT - 26 + diveT * 8;
                 ps.goalkeeper.moving = diveT > 0 && diveT < 1;
                 ps.goalkeeper.animPhase += 0.3;
@@ -762,6 +762,7 @@ if (typeof document !== 'undefined' && document.querySelectorAll) {
 
 // Reset por partida nova (chamado no setup e no início visual de torneio).
 function resetReplayPenaltyState() {
+    if (typeof resetRestartState === 'function') resetRestartState();
     clearReplayBuffer();
     replayActive = false;
     replayFrames = [];

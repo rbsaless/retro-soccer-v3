@@ -7,8 +7,8 @@
 // A parte pesada é pré-renderizada numa textura; por quadro só entram
 // torcedores animados esparsos, bandeiras, flashes e figuras do entorno.
 
-const STADIUM_PAD_X = 460;
-const STADIUM_PAD_Y = 380;
+const STADIUM_PAD_X = 430;
+const STADIUM_PAD_Y = 360;
 const STADIUM_MIN_X = FIELD_LEFT - STADIUM_PAD_X;
 const STADIUM_MIN_Y = FIELD_TOP - STADIUM_PAD_Y;
 const STADIUM_MAX_X = FIELD_RIGHT + STADIUM_PAD_X;
@@ -346,7 +346,7 @@ function buildPitchTexture(force) {
     c.rect(field.x, field.y, field.w, field.h);
     c.clip();
     stadiumRect(c, field.x, field.y, field.w, field.h, '#1d8f43');
-    const stripeW = 172;
+    const stripeW = 210;
     for (let x = field.x, i = 0; x < field.x + field.w; x += stripeW, i++) {
         if (i % 2) stadiumRect(c, x, field.y, stripeW, field.h, '#24a64b');
     }
@@ -369,7 +369,7 @@ function buildPitchTexture(force) {
         c.fillRect(x, y, 3, 2);
     }
     // Desgaste leve no centro e nas áreas.
-    [[FIELD_MID_X, FIELD_MID_Y, 250], [FIELD_LEFT + 170, FIELD_MID_Y, 230], [FIELD_RIGHT - 170, FIELD_MID_Y, 230]].forEach(([x, y, r]) => {
+    [[FIELD_MID_X, FIELD_MID_Y, 300], [FIELD_LEFT + 265, FIELD_MID_Y, 285], [FIELD_RIGHT - 265, FIELD_MID_Y, 285]].forEach(([x, y, r]) => {
         const g = c.createRadialGradient(x, y, 10, x, y, r);
         g.addColorStop(0, 'rgba(214,190,120,0.13)');
         g.addColorStop(1, 'rgba(214,190,120,0)');
@@ -462,12 +462,12 @@ function generateCrowd() {
     stadiumFlags = [];
     const flagSpots = [];
     for (let i = 0; i < 8; i++) {
-        flagSpots.push({ x: FIELD_LEFT + 260 + i * 340, y: FIELD_TOP - 190, teamId: 1 });
-        flagSpots.push({ x: FIELD_LEFT + 260 + i * 340, y: FIELD_BOTTOM + 190, teamId: 2 });
+        flagSpots.push({ x: FIELD_LEFT + 300 + i * 390, y: FIELD_TOP - 190, teamId: 1 });
+        flagSpots.push({ x: FIELD_LEFT + 300 + i * 390, y: FIELD_BOTTOM + 190, teamId: 2 });
     }
     for (let i = 0; i < 5; i++) {
-        flagSpots.push({ x: FIELD_LEFT - 215, y: FIELD_TOP + 260 + i * 300, teamId: 1 });
-        flagSpots.push({ x: FIELD_RIGHT + 215, y: FIELD_TOP + 260 + i * 300, teamId: 2 });
+        flagSpots.push({ x: FIELD_LEFT - 215, y: FIELD_TOP + 320 + i * 360, teamId: 1 });
+        flagSpots.push({ x: FIELD_RIGHT + 215, y: FIELD_TOP + 320 + i * 360, teamId: 2 });
     }
     flagSpots.forEach((spot, i) => {
         const team = spot.teamId === 1 ? myTeamData : oppTeamData;
@@ -861,7 +861,7 @@ function updateStadiumAmbience() {
             const towardRight = ball.vx > 2.2;
             const towardLeft = ball.vx < -2.2;
             const distGoal = towardRight ? FIELD_RIGHT - ball.x : towardLeft ? ball.x - FIELD_LEFT : Infinity;
-            if (speed > 5 && distGoal < 620 && Math.abs(ball.y - FIELD_MID_Y) < 430) {
+            if (speed > 5 && distGoal < 760 && Math.abs(ball.y - FIELD_MID_Y) < 540) {
                 target = Math.max(target, 0.58 + clamp(1 - distGoal / 620, 0, 1) * 0.36);
             }
         }
