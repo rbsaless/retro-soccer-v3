@@ -273,7 +273,7 @@ document.getElementById('btn-start').addEventListener('click', () => {
 
 document.getElementById('btn-about').addEventListener('click', (e) => {
     e.stopPropagation();
-    alert("RETRO SOCCER — WORLD EDITION PRO\n\nControles:\nSetas = Mover/Dirigir\nS = Tocar\nD = Chutar (segure para carregar força/efeito)\nE = Correr");
+    alert("RETRO SOCCER — WORLD EDITION\n\nControles:\nSetas = Mover/Dirigir\nS = Tocar\nD = Chutar (segure para carregar força/efeito)\nE = Correr");
 });
 
 document.getElementById('btn-mode-pvc').addEventListener('click', () => {

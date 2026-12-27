@@ -241,7 +241,7 @@ function trailerRenderTitleScene(progress) {
     if (t > 0.35) {
         const subT = clamp((t - 0.35) / 0.4, 0, 1);
         ctx.globalAlpha = subT;
-        pixelText('WORLD EDITION PRO', canvas.width / 2, canvas.height / 2 + 6, 15, '#FFFFFF', 'center');
+        pixelText('WORLD EDITION', canvas.width / 2, canvas.height / 2 + 6, 15, '#FFFFFF', 'center');
         ctx.globalAlpha = 1;
         const lineW = 340 * subT;
         ctx.fillStyle = '#2fa845';
@@ -465,7 +465,7 @@ function trailerDrawCinematicOverlay(scene, progress) {
     ctx.fillRect(0, 0, canvas.width, barH);
     ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
     pixelText('RETRO SOCCER', 16, barH / 2, 9, '#FFEA00', 'left');
-    pixelText('WORLD EDITION PRO', canvas.width - 16, barH / 2, 8, 'rgba(255,255,255,0.75)', 'right');
+    pixelText('WORLD EDITION', canvas.width - 16, barH / 2, 8, 'rgba(255,255,255,0.75)', 'right');
 
     // Progresso total do trailer
     const totalFrames = TRAILER_SCENES.reduce((sum, sc) => sum + sc.duration, 0);
