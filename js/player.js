@@ -187,16 +187,22 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 // Variedade: colocado perto, bomba de longe, chute rápido
                 // sob pressão/na área (snap) e elevado de quem tem CHU.
                 const snapShot = pressure > 0.55 || (inBox && nearestOppDist < 85);
-                const powerShot = clamp(0.30 + far * 0.46 + pressure * 0.26 +
-                    (chu - 70) * 0.005 + (snapShot ? 0.16 : 0), 0.18, 1);
-                const placement = 52 + clamp((chu - 45) / 54, 0, 1) * 38 + powerShot * 8;
+                // Dentro da área: chute FORTE e NO GOL (pedido do Rômulo) —
+                // potência alta mirando o canto, sem isolar. De longe, a
+                // bomba sobe buscando o ângulo, com erro proporcional.
+                const powerShot = inBox
+                    ? clamp(0.56 + pressure * 0.22 + (chu - 70) * 0.004, 0.50, 0.86)
+                    : clamp(0.38 + far * 0.48 + pressure * 0.26 +
+                        (chu - 70) * 0.005 + (snapShot ? 0.16 : 0), 0.22, 1);
+                const placement = 78 + clamp((chu - 45) / 54, 0, 1) * 42 + powerShot * 14;
                 const side = player.y < FIELD_MID_Y ? 1 : player.y > FIELD_MID_Y ? -1 : (Math.random() < 0.5 ? -1 : 1);
-                const cornerY = FIELD_MID_Y + side * Math.min(GOAL_HALF + 18, placement);
+                const cornerY = FIELD_MID_Y + side * Math.min(GOAL_HALF - 18, placement);
                 const ang = Math.atan2(cornerY - player.y, enemyGoalX - player.x);
                 const err = ((100 - chu) * 0.0034 + distToGoal * 0.00022 +
-                    pressure * 0.026 + Math.pow(powerShot, 2) * 0.030) * diff.shotErrorMod;
+                    pressure * 0.026 + Math.pow(powerShot, 2) * 0.030) * diff.shotErrorMod
+                    * (inBox ? 0.45 : 1); // na área, forte mas no alvo
                 const finalAng = ang + (Math.random() * 2 - 1) * err;
-                const power = clamp(15 + chu * 0.054 + powerShot * (5.6 + chu * 0.030), 16.5, 29.5);
+                const power = clamp(15.5 + chu * 0.058 + powerShot * (6.6 + chu * 0.033), 17, 30.5);
                 // A CPU decide sozinha: rasteiro ou elevado pelo contexto.
                 // Perto: colocado baixo. Longe: bomba rasteira ou elevada
                 // coerente. Goleiro adiantado/deslocado: busca o alto.
@@ -207,23 +213,27 @@ function evaluateAttackOptions(player, nearestOppDist) {
                 const gkOffLine = oppGk ? clamp(Math.abs(oppGk.y - FIELD_MID_Y) / 130, 0, 1) : 0;
                 // Menos rasteiro automático: elevado entra conforme
                 // distância, CHU e goleiro adiantado/deslocado.
-                let lowChance = distToGoal < 300 ? 0.54 : distToGoal < 530 ? 0.46 : 0.40;
+                let lowChance = inBox ? 0.38 : distToGoal < 530 ? 0.36 : 0.30;
                 lowChance += (chu < 68 ? 0.12 : 0) - (chu >= 78 ? 0.10 : 0)
                     - gkAdvanced * 0.30 - gkOffLine * 0.10 + (snapShot ? 0.08 : 0);
-                lowChance = clamp(lowChance, 0.12, 0.82);
+                lowChance = clamp(lowChance, 0.10, 0.75);
                 const lowShot = Math.random() < lowChance;
                 const errVz = (Math.random() * 2 - 1) * (0.10 + (100 - chu) * 0.009 +
-                    pressure * 0.50 + Math.pow(powerShot, 2) * 0.70);
+                    pressure * 0.50 + Math.pow(powerShot, 2) * 0.70) * (inBox ? 0.35 : 1);
+                const flight = clamp(distToGoal / Math.max(8, power * 0.97), 5, 60);
                 let loft;
                 if (lowShot) {
                     loft = Math.max(0, power * Math.tan((0.6 + Math.random() * 1.6) * Math.PI / 180) +
                         Math.abs(errVz) * 0.35);
                 } else {
-                    const launchDeg = 5.0 + far * 4.5 + clamp((chu - 65) / 35, 0, 1) * 2.5 +
-                        gkAdvanced * 2.5 + Math.random() * 1.6;
-                    loft = Math.max(0.4, power * Math.tan(launchDeg * Math.PI / 180) + errVz);
+                    // Chute alto de verdade: mira uma altura no gol perto do
+                    // travessão (57) — ângulo — e deriva a elevação disso,
+                    // em vez de um ângulo de saída que chegava no chão.
+                    // CHU alto busca mais alto; goleiro adiantado, por cima.
+                    const zGoal = clamp(25 + clamp((chu - 55) / 45, 0, 1) * 14 +
+                        gkAdvanced * 9 + far * 4 + (Math.random() * 2 - 1) * 5, 18, 47);
+                    loft = clamp((zGoal + 0.5 * ball.gravity * flight * flight) / flight + errVz, 0.6, 8.6);
                 }
-                const flight = clamp(distToGoal / Math.max(8, power * 0.97), 5, 60);
                 const targetZ = Math.max(0, loft * flight - 0.5 * ball.gravity * flight * flight);
                 return {
                     tx: player.x + Math.cos(finalAng) * distToGoal,
@@ -714,7 +724,7 @@ class Player {
         // a bola alta era "dominada" no peito sem cabeceio nenhum).
         if (ball.crossInfo && !ball.owner) tryHeaderContest(this);
 
-        const captureRadius = ball.intendedReceiver === this ? 40 : (this.role === 'GK' ? 50 : 26);
+        const captureRadius = ball.intendedReceiver === this ? 40 : (this.role === 'GK' ? 60 : 26);
         if (!ball.owner && ball.z < (this.role === 'GK' ? GOAL_CROSSBAR_Z + 2 : 34) && distToBall < captureRadius && this.kickCooldown <= 0) {
             const ballSpeed = Math.hypot(ball.vx, ball.vy);
             const shot = ball.shotInfo;
@@ -728,9 +738,9 @@ class Player {
                 const height = clamp((shot.targetZ || ball.z) / GOAL_CROSSBAR_Z, 0, 1.35);
                 const angleQuality = clamp(placement * 0.62 + height * 0.48 - 0.28, 0, 1);
                 const reach = clamp(1 - distToBall / (captureRadius + 18), 0, 1);
-                let saveChance = 0.49 + gol * 0.0062 + reach * 0.24
+                let saveChance = 0.56 + gol * 0.0062 + reach * 0.24
                     - Math.max(0, ballSpeed - 17) * 0.020
-                    - angleQuality * 0.34
+                    - angleQuality * 0.26
                     - Math.max(0, ball.z - 24) * 0.006;
                 saveChance = clamp(saveChance, 0.04, 0.94);
                 this.poseKind = 'gkDive'; this.poseTimer = 30;
@@ -1348,6 +1358,43 @@ class Player {
                 if (targetX * this.attackDir > limitS) targetX = limitS * this.attackDir;
             }
 
+            // PISO DA LINHA DE DEFESA (equilíbrio pedido pelo Rômulo):
+            // com a bola no meio-campo ou longe, a linha NÃO acampa dentro
+            // da grande área — fica fora dela, numa altura equilibrada
+            // (retranca mais baixa, pressão mais alta, mas sempre fora).
+            // Conforme o ataque chega de verdade, o piso desce de forma
+            // suave e a linha entra na área acompanhando a jogada.
+            // Exceções: bola parada (escanteio/falta: dentro da área é
+            // normal), cruzamento/chute a caminho, destinatário do passe
+            // e corrida combinada — nesses casos vale a lógica própria.
+            if ((this.role === 'DEF' || this.role === 'CDM') &&
+                !(typeof restartState !== 'undefined' && restartState) &&
+                !ball.crossInfo && !ball.shotInfo &&
+                ball.intendedReceiver !== this && !this.makingRun) {
+                const ballDepth = (ball.x - goalX) * this.attackDir;
+                // Altura da linha com a bola longe: fora da grande área,
+                // modulada pelo ajuste de linha do estilo/mentalidade.
+                const midFloor = PENALTY_BOX_DEPTH + 130 + clamp(tac.line, 0, 100) * 1.2;
+                // Ameaça: 0 com a bola a 1500+ do gol, 1 com a bola a 400
+                // (já dentro/perto da área). Suavizada p/ não oscilar.
+                let threat = clamp((1500 - ballDepth) / 1100, 0, 1);
+                threat = threat * threat * (3 - 2 * threat);
+                let floorDepth = lerp(midFloor, 150, threat);
+                if (this.role === 'CDM') floorDepth = Math.max(90, floorDepth - 260);
+                // Ataque chegando de verdade: além de liberar o piso, a
+                // linha desce ativamente para proteger a área (entre a
+                // bola e o gol), proporcional à ameaça — sem isso ela
+                // ficava plantada na entrada da área vendo o lance passar.
+                if (this.role === 'DEF' && !teamHasPossession && threat > 0.2) {
+                    const protectDepth = clamp(ballDepth * 0.5, 160, 520);
+                    targetX = lerp(targetX, goalX + this.attackDir * protectDepth, threat * 0.85);
+                }
+                const targetDepth = (targetX - goalX) * this.attackDir;
+                if (targetDepth < floorDepth) {
+                    targetX = goalX + this.attackDir * floorDepth;
+                }
+            }
+
             let sepX = 0, sepY = 0;
             allPlayers.forEach(o => {
                 if (o !== this && o.teamId === this.teamId) {
@@ -1510,14 +1557,14 @@ class Player {
             //   carga; a barra cheia so aumenta a velocidade, nao a altura.
             // - Sem Q: o angulo de saida sobe progressivamente com a carga;
             //   carga maxima pode buscar o angulo ou isolar conforme erro.
-            power = (12 + chu * 0.040 + Math.pow(charge, 1.35) * (8.5 + chu * 0.065)) * 1.08;
+            power = (12.5 + chu * 0.042 + Math.pow(charge, 1.35) * (9.5 + chu * 0.070)) * 1.08;
             const lowShot = !!(this.lowShotCharged || (typeof keys !== 'undefined' && keys.q));
             this.lowShotCharged = false;
             if (lowShot) {
                 // So um erro minimo pode tirar a bola do chao (apice < ~1).
                 loft = Math.random() * (0.18 + pressure * 0.30 + (100 - chu) * 0.003);
             } else {
-                const launchDeg = 1.5 + Math.pow(charge, 1.5) * 8.5;
+                const launchDeg = 2.5 + Math.pow(charge, 1.4) * 10.5; // carga forte sobe buscando o ângulo
                 const loftError = 0.10 + (100 - chu) * 0.008 + pressure * 0.45 +
                     Math.max(0, movement - 0.55) * 0.40 + Math.pow(charge, 2) * 0.85;
                 loft = Math.max(0.15, power * Math.tan(launchDeg * Math.PI / 180) +

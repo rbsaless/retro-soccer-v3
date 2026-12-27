@@ -873,12 +873,14 @@ function drawBench(team, centerX, time, coachPhase) {
 }
 
 function drawPhotographers(time) {
-    // Ao lado da caixa do gol, fora da rede e antes das placas: sentados
-    // no banquinho, colete, boné e teleobjetiva apontada para o campo.
+    // Atrás da linha de fundo, afastados do gol: x além da profundidade
+    // da rede (78) e dy bem para os lados, perto dos cantos — nunca
+    // colados nas traves (±138) nem sobre a rede. Sentados no banquinho,
+    // colete, boné e teleobjetiva apontada para o campo.
     const spots = [];
-    [-285, -175, 175, 285].forEach(dy => {
-        spots.push({ x: FIELD_LEFT - 44, y: FIELD_MID_Y + dy, dir: 1 });
-        spots.push({ x: FIELD_RIGHT + 44, y: FIELD_MID_Y + dy, dir: -1 });
+    [-545, -370, 370, 545].forEach(dy => {
+        spots.push({ x: FIELD_LEFT - 105, y: FIELD_MID_Y + dy, dir: 1 });
+        spots.push({ x: FIELD_RIGHT + 105, y: FIELD_MID_Y + dy, dir: -1 });
     });
     spots.forEach((spot, i) => {
         const p = worldToScreen(spot.x, spot.y);
