@@ -14,6 +14,8 @@ const ball = {
     lastTouchPlayer: null, // último toque p/ lateral/tiro de meta/escanteio
     lastTouchTeam: 0,
     shotInfo: null,       // chute em andamento (força, alvo, altura) p/ defesa do goleiro
+    crossInfo: null,      // cruzamento em andamento (disputa aérea/cabeceio)
+    headerCooldown: 0,    // evita cabeceios repetidos no mesmo lance
     woodworkCooldown: 0,
     kickoffIdleTimer: 0, // saída de bola humana parada: repõe sozinha após ~6s
 
@@ -21,6 +23,7 @@ const ball = {
         if (isGoalScored) return;
         if (typeof restartState !== 'undefined' && restartState) return;
         if (this.woodworkCooldown > 0) this.woodworkCooldown--;
+        if (this.headerCooldown > 0) this.headerCooldown--;
 
         const prevX = this.x, prevY = this.y, prevZ = this.z;
         if (this.owner) {
@@ -169,7 +172,7 @@ const ball = {
         // Posição projetada pela câmera diagonal; altura (z) sobe na vertical
         // da tela e a sombra fica no ponto projetado do gramado, como no
         // Futebol 96 (a distância bola-sombra mostra a altura).
-        const s = persp(this.y) * actorViewScale();
+        const s = perspAt(this.x, this.y) * actorViewScale();
         const sp = worldToScreen(this.x, this.y);
         const drawX = sp.x, drawY = sp.y - this.z * actorViewScale();
         const r = this.radius * s;
@@ -264,6 +267,7 @@ function assignBallOwner(player) {
     ball.owner = player;
     ball.intendedReceiver = null;
     ball.shotInfo = null;
+    ball.crossInfo = null;
     if (typeof noteBallTouch === 'function') noteBallTouch(player, 'capture');
     globalPossession = player.teamId;
     // Jogadores com DRI mais alto seguram a bola com mais confiança antes de

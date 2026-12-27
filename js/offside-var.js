@@ -8,7 +8,7 @@
 // congelando no passe e desenhando as linhas. VAR é ocasional: margem
 // curta de verdade, teto por partida e cooldown entre revisões.
 
-const OFFSIDE_MARGIN_PX = 27;       // margem milimétrica (campo de 3360px)
+const OFFSIDE_MARGIN_PX = 32;       // margem milimétrica (campo de 3965px)
 const VAR_MAX_PER_MATCH = 4;        // teto de revisões por partida
 const VAR_COOLDOWN_FRAMES = 1500;   // ~25s entre revisões
 const VAR_CANDIDATE_FRAMES = 600;   // janela do lance apertado até o gol/chance
@@ -178,7 +178,8 @@ function noteOffsideKick(player, actionType, receiver) {
         return;
     }
     if (actionType === 'pass' || actionType === 'launch' ||
-        actionType === 'PASS' || actionType === 'CLEAR') {
+        actionType === 'PASS' || actionType === 'CLEAR' ||
+        actionType === 'cross' || actionType === 'CROSS') {
         captureOffsidePass(player, receiver || ball.intendedReceiver, actionType);
     }
 }
@@ -421,37 +422,90 @@ function drawVarLines() {
     if (!review || review.phase !== 'FREEZE') return;
     const info = review.info;
     ctx.save();
-    applyGroundTransform();
-    // Faixa entre as duas linhas: verde se legal, vermelha se impedido.
+    const showBallLine = Math.abs(info.ballX - info.lineX) > 8;
     const x0 = Math.min(info.lineX, info.receiverX);
     const x1 = Math.max(info.lineX, info.receiverX);
-    ctx.fillStyle = info.offside ? 'rgba(255,59,59,0.20)' : 'rgba(46,204,113,0.20)';
-    ctx.fillRect(x0, FIELD_TOP, Math.max(2, x1 - x0), FIELD_H);
-    const drawLine = (x, color) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 5;
-        ctx.setLineDash([26, 14]);
-        ctx.beginPath(); ctx.moveTo(x, FIELD_TOP); ctx.lineTo(x, FIELD_BOTTOM); ctx.stroke();
-        ctx.setLineDash([]);
-    };
-    drawLine(info.lineX, '#58d6ff');
-    drawLine(info.receiverX, info.offside ? '#ff3b3b' : '#2ecc71');
-    // Círculos no atacante e no defensor da linha (viram elipses no ângulo).
-    [[info.receiverX, info.receiverY, info.offside ? '#ff3b3b' : '#2ecc71'],
-     [info.defenderX, info.defenderY, '#58d6ff']].forEach(([x, y, color]) => {
-        ctx.strokeStyle = color; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.arc(x, y, 46, 0, Math.PI * 2); ctx.stroke();
-    });
-    // Linha da bola, quando ela é quem salva o lance.
-    const showBallLine = Math.abs(info.ballX - info.lineX) > 8;
-    if (showBallLine) {
-        ctx.strokeStyle = 'rgba(255,234,0,0.85)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 12]);
-        ctx.beginPath(); ctx.moveTo(info.ballX, FIELD_TOP); ctx.lineTo(info.ballX, FIELD_BOTTOM); ctx.stroke();
-        ctx.setLineDash([]);
+    if (typeof CAM_PERSP !== 'undefined' && CAM_PERSP) {
+        // Com o trapézio da Vertical, as formas são amostradas ponto a
+        // ponto pela mesma projeção do gramado/jogadores (worldToScreen),
+        // para as linhas acompanharem a perspectiva sem descolar do campo.
+        resetTransform();
+        const path = (pts, close) => {
+            ctx.beginPath();
+            pts.forEach(([wx, wy], i) => {
+                const sp = worldToScreen(wx, wy);
+                if (i === 0) ctx.moveTo(sp.x, sp.y); else ctx.lineTo(sp.x, sp.y);
+            });
+            if (close) ctx.closePath();
+        };
+        const linePts = (x) => {
+            const pts = [];
+            for (let i = 0; i <= 24; i++) pts.push([x, FIELD_TOP + FIELD_H * i / 24]);
+            return pts;
+        };
+        ctx.fillStyle = info.offside ? 'rgba(255,59,59,0.20)' : 'rgba(46,204,113,0.20)';
+        path(linePts(x0).concat(linePts(Math.max(x1, x0 + 2)).reverse()), true);
+        ctx.fill();
+        const drawLine = (x, color) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 4;
+            ctx.setLineDash([14, 9]);
+            path(linePts(x), false);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        };
+        drawLine(info.lineX, '#58d6ff');
+        drawLine(info.receiverX, info.offside ? '#ff3b3b' : '#2ecc71');
+        [[info.receiverX, info.receiverY, info.offside ? '#ff3b3b' : '#2ecc71'],
+         [info.defenderX, info.defenderY, '#58d6ff']].forEach(([x, y, color]) => {
+            const pts = [];
+            for (let i = 0; i <= 28; i++) {
+                const a = i / 28 * Math.PI * 2;
+                pts.push([x + Math.cos(a) * 46, y + Math.sin(a) * 46]);
+            }
+            ctx.strokeStyle = color; ctx.lineWidth = 4;
+            path(pts, true);
+            ctx.stroke();
+        });
+        if (Math.abs(info.ballX - info.lineX) > 8) {
+            ctx.strokeStyle = 'rgba(255,234,0,0.85)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([7, 8]);
+            path(linePts(info.ballX), false);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    } else {
+        applyGroundTransform();
+        // Faixa entre as duas linhas: verde se legal, vermelha se impedido.
+        ctx.fillStyle = info.offside ? 'rgba(255,59,59,0.20)' : 'rgba(46,204,113,0.20)';
+        ctx.fillRect(x0, FIELD_TOP, Math.max(2, x1 - x0), FIELD_H);
+        const drawLine = (x, color) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 5;
+            ctx.setLineDash([26, 14]);
+            ctx.beginPath(); ctx.moveTo(x, FIELD_TOP); ctx.lineTo(x, FIELD_BOTTOM); ctx.stroke();
+            ctx.setLineDash([]);
+        };
+        drawLine(info.lineX, '#58d6ff');
+        drawLine(info.receiverX, info.offside ? '#ff3b3b' : '#2ecc71');
+        // Círculos no atacante e no defensor da linha (viram elipses no ângulo).
+        [[info.receiverX, info.receiverY, info.offside ? '#ff3b3b' : '#2ecc71'],
+         [info.defenderX, info.defenderY, '#58d6ff']].forEach(([x, y, color]) => {
+            ctx.strokeStyle = color; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.arc(x, y, 46, 0, Math.PI * 2); ctx.stroke();
+        });
+        // Linha da bola, quando ela é quem salva o lance.
+        // showBallLine definido acima
+        if (showBallLine) {
+            ctx.strokeStyle = 'rgba(255,234,0,0.85)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 12]);
+            ctx.beginPath(); ctx.moveTo(info.ballX, FIELD_TOP); ctx.lineTo(info.ballX, FIELD_BOTTOM); ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        resetTransform();
     }
-    resetTransform();
     const label = (text, wx, wy, size, color) => {
         const sp = worldToScreen(wx, wy);
         pixelText(text, sp.x, sp.y, size, color, 'center');

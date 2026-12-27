@@ -124,8 +124,15 @@ function randomCpuTactics(excludeStyle) {
 // tática própria sorteada. No CPU vs CPU os dois são comandados pela CPU
 // (mentalidade adaptativa nos dois), cada um com a sua.
 function resetMatchTactics() {
-    teamTactics[1] = cloneTactics(userTactics);
-    teamTactics[2] = randomCpuTactics(teamTactics[1].style);
+    // CPU vs CPU: os dois times usam tática própria da CPU; a tática do
+    // usuário não entra (nem aparece na interface desse modo).
+    if (typeof gameMode !== 'undefined' && gameMode === 'CVC') {
+        teamTactics[1] = randomCpuTactics(null);
+        teamTactics[2] = randomCpuTactics(teamTactics[1].style);
+    } else {
+        teamTactics[1] = cloneTactics(userTactics);
+        teamTactics[2] = randomCpuTactics(teamTactics[1].style);
+    }
     cpuBaseMentality = { 1: teamTactics[1].mentality, 2: teamTactics[2].mentality };
     lastPossessionTeamForTactics = 0;
     counterAttackUntilFrame = { 1: -1, 2: -1 };

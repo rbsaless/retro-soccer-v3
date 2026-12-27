@@ -51,7 +51,14 @@ function openPreMatchSettings(context, onConfirm, onBack) {
     if (el) el.style.display = 'flex';
     matchState = 'PREMATCH';
     renderPreMatchSettings();
-    renderTacticsEditor(document.getElementById('prematch-tactics'), preMatchTactics, null);
+    // CPU vs CPU é só assistir: nada de táticas/configurações do jogador
+    // no pré-jogo (tempo e empate continuam, são da partida assistida).
+    const watchOnly = typeof gameMode !== 'undefined' && gameMode === 'CVC';
+    const tacHead = document.getElementById('prematch-tactics-head');
+    const tacBox = document.getElementById('prematch-tactics');
+    if (tacHead) tacHead.style.display = watchOnly ? 'none' : '';
+    if (tacBox) tacBox.style.display = watchOnly ? 'none' : '';
+    if (!watchOnly) renderTacticsEditor(tacBox, preMatchTactics, null);
 }
 
 function renderPreMatchSettings() {
@@ -89,7 +96,10 @@ function confirmPreMatchSettings() {
     if (!matchContext.knockout && matchContext.kind === 'FRIENDLY') GAME_SETTINGS.drawMode = matchDrawMode;
     GAME_SETTINGS.extraDuration = matchExtraDuration;
     // Tática inicial montada na aba Táticas do pré-jogo (persistida).
-    if (preMatchTactics) applyUserTactics(preMatchTactics, true);
+    // No CPU vs CPU ela nem aparece nem é aplicada: cada CPU usa a sua.
+    if (preMatchTactics && !(typeof gameMode !== 'undefined' && gameMode === 'CVC')) {
+        applyUserTactics(preMatchTactics, true);
+    }
     saveGameSettings();
     if (typeof refreshMenuSettings === 'function') refreshMenuSettings();
     const el = document.getElementById('prematch-settings');
@@ -226,7 +236,7 @@ function matchResultInfo() {
 // ------------------------------------------------------
 const REPLAY_BUFFER_FRAMES = 360;  // 6s a 60fps, memória limitada
 const REPLAY_PLAY_FRAMES = 300;    // reproduz até os últimos 5s
-const REPLAY_SPEED = 1.5;          // quadros de buffer por passo (levemente lento)
+const REPLAY_SPEED = 0.8;          // quadros de buffer por passo: câmera lenta agradável
 const REPLAY_CELEBRATION_FRAMES = 190; // cena lateral GOOL antes do replay
 const REPLAY_AFTER_FRAMES = 70;    // respiro depois do replay até a saída
 let replayBuffer = [];
@@ -244,13 +254,20 @@ function clearReplayBuffer() {
 }
 
 // Snapshot visual compacto: números soltos, sem referência viva ao jogo.
+const REPLAY_POSE_CODES = { kick: 1, pass: 2, tackle: 3, fall: 4, gkDive: 5, header: 6, celebrate: 7, goalSlide: 8 };
 function captureReplaySnapshot() {
-    const players = new Array(allPlayers.length * 6);
+    // Guarda posição, direção, fase da corrida E a pose/estado do lance
+    // (chute, passe, carrinho, voo do goleiro, cabeceio): o replay
+    // reproduz a movimentação original, sem animação de comemoração.
+    const players = new Array(allPlayers.length * 9);
     allPlayers.forEach((p, i) => {
-        const o = i * 6;
+        const o = i * 9;
         players[o] = p.x; players[o + 1] = p.y;
         players[o + 2] = p.facingX; players[o + 3] = p.facingY;
         players[o + 4] = p.animPhase; players[o + 5] = p.moving ? 1 : 0;
+        players[o + 6] = REPLAY_POSE_CODES[p.poseKind] || 0;
+        players[o + 7] = p.poseTimer || 0;
+        players[o + 8] = p.gkDefending ? 1 : 0;
     });
     return {
         players,
@@ -260,12 +277,16 @@ function captureReplaySnapshot() {
     };
 }
 function applyReplaySnapshot(snap) {
+    const poseNames = [null, 'kick', 'pass', 'tackle', 'fall', 'gkDive', 'header', 'celebrate', 'goalSlide'];
     allPlayers.forEach((p, i) => {
-        const o = i * 6;
-        if (o + 5 >= snap.players.length) return;
+        const o = i * 9;
+        if (o + 8 >= snap.players.length) return;
         p.x = snap.players[o]; p.y = snap.players[o + 1];
         p.facingX = snap.players[o + 2]; p.facingY = snap.players[o + 3];
         p.animPhase = snap.players[o + 4]; p.moving = !!snap.players[o + 5];
+        p.poseKind = poseNames[snap.players[o + 6]] || null;
+        p.poseTimer = snap.players[o + 7] || 0;
+        p.gkDefending = !!snap.players[o + 8];
     });
     ball.x = snap.ball[0]; ball.y = snap.ball[1]; ball.z = snap.ball[2];
     ball.rotation = snap.ball[3]; ball.isSupercharged = !!snap.ball[4];

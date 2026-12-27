@@ -296,8 +296,9 @@ function restartAimVector(state) {
         if (keys.ArrowDown) ay += 1;
     }
     if (ax !== 0 || ay !== 0) {
-        const len = Math.hypot(ax, ay) || 1;
-        return { x: ax / len, y: ay / len, explicit: true };
+        // Mira relativa à tela em qualquer câmera (seta p/ cima mira p/ cima).
+        const w = screenInputToWorld(ax, ay);
+        return { x: w.x, y: w.y, explicit: true };
     }
     if (state.type === 'THROW_IN') {
         const inward = state.y <= FIELD_MID_Y ? 1 : -1;

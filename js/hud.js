@@ -5,19 +5,54 @@
 // HUD
 // ======================================================
 function drawChargeBar() {
-    if (activePlayer && (activePlayer.isChargingShoot || activePlayer.isChargingLongPass)) {
-        const maxCharge = activePlayer.isChargingLongPass ? 30 : 42;
-        const pct = clamp(activePlayer.chargeAmount / maxCharge, 0, 1);
-        const sp = worldToScreen(activePlayer.x, activePlayer.y);
-        const bw = 60, bx2 = sp.x - bw / 2, by2 = sp.y + 42;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bx2, by2, bw, 6);
-        ctx.fillStyle = activePlayer.isChargingLongPass ? '#58d6ff' : (pct > 0.82 ? '#FF2222' : pct > 0.55 ? '#FF8A00' : '#FFEA00');
-        ctx.fillRect(bx2, by2, bw * pct, 6);
-        ctx.strokeStyle = '#fff'; ctx.strokeRect(bx2, by2, bw, 6);
-        if (activePlayer.isChargingShoot && (activePlayer.lowShotCharged ||
-            (typeof keys !== 'undefined' && keys.q))) {
-            pixelText('RASTEIRO', sp.x, by2 + 16, 8, '#7CFC9A', 'center');
-        }
+    if (!activePlayer || !(activePlayer.isChargingShoot || activePlayer.isChargingLongPass)) return;
+    // Sempre em coordenadas de TELA, acima da cabeça do jogador: antes a
+    // barrinha ficava abaixo dos pés, pequena e pálida, e o minimapa a
+    // cobria justamente onde o jogador costuma ficar na Vertical
+    // (centro-baixo da tela) — parecia que ela não existia nessa câmera.
+    resetTransform();
+    const maxCharge = activePlayer.isChargingLongPass ? 30 : 42;
+    const pct = clamp(activePlayer.chargeAmount / maxCharge, 0, 1);
+    const sp = worldToScreen(activePlayer.x, activePlayer.y);
+    const s = perspAt(activePlayer.x, activePlayer.y) * 1.35 * actorViewScale();
+    const bw = 76, bh = 10;
+    const cx = clamp(sp.x, bw / 2 + 6, canvas.width - bw / 2 - 6);
+    // Cabeça do sprite: pés em sp.y + 17*s, altura 56*s.
+    let by2 = sp.y + 17 * s - 56 * s - bh - 12;
+    if (by2 < 58) by2 = 58; // não some atrás do placar no topo da tela
+    const bx2 = cx - bw / 2;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = 'rgba(5,10,8,0.78)';
+    ctx.fillRect(bx2 - 3, by2 - 3, bw + 6, bh + 6);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(bx2, by2, bw, bh);
+    ctx.fillStyle = activePlayer.isChargingLongPass ? '#58d6ff' :
+        (pct > 0.82 ? '#FF2222' : pct > 0.55 ? '#FF8A00' : '#FFEA00');
+    ctx.fillRect(bx2, by2, Math.max(2, bw * pct), bh);
+    // Marcas das faixas de força (colocado / forte / máximo).
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    [0.55, 0.82].forEach(f => ctx.fillRect(bx2 + bw * f - 1, by2, 2, bh));
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx2, by2, bw, bh);
+    ctx.restore();
+    const chargingCross = activePlayer.isChargingShoot && activePlayer.chargeMode === 'cross';
+    if (chargingCross) {
+        const aimLabel = (activePlayer.crossAim || 0) < 0 ? '1º POSTE'
+            : (activePlayer.crossAim || 0) > 0 ? '2º POSTE' : 'PÊNALTI';
+        const labelY = by2 - 14;
+        ctx.fillStyle = 'rgba(5,20,10,0.82)';
+        ctx.fillRect(cx - 86, labelY - 9, 172, 18);
+        pixelText(`CRUZAMENTO · ${aimLabel}`, cx, labelY, 9, '#58d6ff', 'center');
+    } else if (activePlayer.isChargingShoot && (activePlayer.lowShotCharged ||
+        (typeof keys !== 'undefined' && keys.q))) {
+        const labelY = by2 - 14;
+        ctx.fillStyle = 'rgba(5,20,10,0.78)';
+        ctx.fillRect(cx - 42, labelY - 9, 84, 18);
+        pixelText('RASTEIRO', cx, labelY, 9, '#7CFC9A', 'center');
     }
 }
 
@@ -192,32 +227,105 @@ function drawScreenHUD() {
     const mapW = 210, mapH = 136, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 24;
     ctx.fillStyle = 'rgba(55,75,110,0.75)';
     ctx.fillRect(mapX, mapY, mapW, mapH);
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(mapX, mapY, mapW, mapH);
-    ctx.beginPath(); ctx.moveTo(mapX + mapW / 2, mapY); ctx.lineTo(mapX + mapW / 2, mapY + mapH); ctx.stroke();
-    ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 22, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(mapX, mapY + mapH * 0.203, 40, mapH * 0.594);
-    ctx.strokeRect(mapX + mapW - 40, mapY + mapH * 0.203, 40, mapH * 0.594);
-    ctx.setLineDash([]);
+    // Minimapa acompanha a orientação da câmera (na Vertical ele fica em
+    // pé, na invertida espelhado); na Clássica é o desenho de sempre.
+    const classicMap = isClassicCameraParams(effectiveCameraParams());
+    let mapPoint;
+    if (classicMap) {
+        mapPoint = (x, y) => ({
+            x: mapX + ((x - FIELD_LEFT) / FIELD_W) * mapW,
+            y: mapY + ((y - FIELD_TOP) / FIELD_H) * mapH,
+        });
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(mapX, mapY, mapW, mapH);
+        ctx.beginPath(); ctx.moveTo(mapX + mapW / 2, mapY); ctx.lineTo(mapX + mapW / 2, mapY + mapH); ctx.stroke();
+        ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeRect(mapX, mapY + mapH * 0.203, 40, mapH * 0.594);
+        ctx.strokeRect(mapX + mapW - 40, mapY + mapH * 0.203, 40, mapH * 0.594);
+        ctx.setLineDash([]);
+    } else {
+        const proj = (x, y) => {
+            const u = (x - FIELD_MID_X) * CAM_AX + (y - FIELD_MID_Y) * CAM_BX;
+            const v = (x - FIELD_MID_X) * CAM_AY + (y - FIELD_MID_Y) * CAM_BY;
+            const s = groundWarpScale(v); // minimapa segue o trapézio da Vertical
+            return { x: u * s, y: v * s };
+        };
+        const corners = [[FIELD_LEFT, FIELD_TOP], [FIELD_RIGHT, FIELD_TOP],
+            [FIELD_RIGHT, FIELD_BOTTOM], [FIELD_LEFT, FIELD_BOTTOM]].map(([x, y]) => proj(x, y));
+        const minPX = Math.min(...corners.map(c => c.x)), maxPX = Math.max(...corners.map(c => c.x));
+        const minPY = Math.min(...corners.map(c => c.y)), maxPY = Math.max(...corners.map(c => c.y));
+        const fit = Math.min(mapW / (maxPX - minPX), mapH / (maxPY - minPY)) * 0.94;
+        mapPoint = (x, y) => {
+            const q = proj(x, y);
+            return { x: mapX + mapW / 2 + q.x * fit, y: mapY + mapH / 2 + q.y * fit };
+        };
+        const poly = (pts, close) => {
+            ctx.beginPath();
+            pts.forEach(([x, y], i) => {
+                const q = mapPoint(x, y);
+                if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+            });
+            if (close) ctx.closePath();
+            ctx.stroke();
+        };
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
+        poly([[FIELD_LEFT, FIELD_TOP], [FIELD_RIGHT, FIELD_TOP], [FIELD_RIGHT, FIELD_BOTTOM], [FIELD_LEFT, FIELD_BOTTOM]], true);
+        poly([[FIELD_MID_X, FIELD_TOP], [FIELD_MID_X, FIELD_BOTTOM]], false);
+        const circlePts = [];
+        for (let i = 0; i <= 24; i++) {
+            const a = i / 24 * Math.PI * 2;
+            circlePts.push([FIELD_MID_X + Math.cos(a) * CENTER_CIRCLE_RADIUS,
+                FIELD_MID_Y + Math.sin(a) * CENTER_CIRCLE_RADIUS]);
+        }
+        poly(circlePts, true);
+        poly([[FIELD_LEFT, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_LEFT + PENALTY_BOX_DEPTH, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_LEFT + PENALTY_BOX_DEPTH, FIELD_MID_Y + PENALTY_BOX_HALF_H],
+            [FIELD_LEFT, FIELD_MID_Y + PENALTY_BOX_HALF_H]], false);
+        poly([[FIELD_RIGHT, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT - PENALTY_BOX_DEPTH, FIELD_MID_Y - PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT - PENALTY_BOX_DEPTH, FIELD_MID_Y + PENALTY_BOX_HALF_H],
+            [FIELD_RIGHT, FIELD_MID_Y + PENALTY_BOX_HALF_H]], false);
+        ctx.setLineDash([]);
+    }
 
     allPlayers.forEach(p => {
         ctx.fillStyle = p.teamId === 1 ? '#3d6bff' : '#ff3b3b';
-        const mx = mapX + ((p.x - FIELD_LEFT) / FIELD_W) * mapW;
-        const my = mapY + ((p.y - FIELD_TOP) / FIELD_H) * mapH;
-        ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+        const q = mapPoint(p.x, p.y);
+        ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     });
     ctx.fillStyle = ball.isSupercharged ? '#FFEA00' : '#FFA500';
-    const bx = mapX + ((ball.x - FIELD_LEFT) / FIELD_W) * mapW, by = mapY + ((ball.y - FIELD_TOP) / FIELD_H) * mapH;
-    ctx.fillRect(bx - 2, by - 2, 4, 4);
+    const bq = mapPoint(ball.x, ball.y);
+    ctx.fillRect(bq.x - 2, bq.y - 2, 4, 4);
 
-    // Rodapé de controles da partida (teclas reais do jogo).
-    pixelText('SETAS mover · S passe · D chute (Q junto = rasteiro) · E correr · A lançamento/carrinho · T área técnica · Q/W mentalidade · ESC pausa',
-        canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
+    // Rodapé de controles da partida (teclas reais do jogo). No CPU vs
+    // CPU não há controle do jogador: só o aviso de assistir.
+    if (typeof gameMode !== 'undefined' && gameMode === 'CVC') {
+        pixelText('CPU vs CPU · ASSISTINDO · ESC pausa · CÂMERA na pausa',
+            canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
+    } else {
+        pixelText('SETAS mover · S passe · D chute/cruzamento na ponta (Q junto = rasteiro) · E correr · A lançamento/carrinho · T área técnica · ESC pausa',
+            canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
+        // Dica na zona de cruzamento, com a bola no pé do jogador.
+        if (activePlayer && ball.owner === activePlayer &&
+            typeof crossZoneInfo === 'function' && crossZoneInfo(activePlayer).inZone &&
+            !activePlayer.isChargingShoot) {
+            const sp = worldToScreen(activePlayer.x, activePlayer.y);
+            const hy = clamp(sp.y - 92, 70, canvas.height - 60);
+            ctx.fillStyle = 'rgba(5,20,10,0.82)';
+            ctx.fillRect(canvas.width / 2 - 190, hy - 11, 380, 22);
+            pixelText('SEGURE D PARA CRUZAR · SETAS ESCOLHEM O POSTE',
+                canvas.width / 2, hy, 9, '#58d6ff', 'center');
+        }
+    }
 
     const p1 = closestToBall[1], p2 = closestToBall[2];
-    if (p1) drawPlayerLabel(p1, 6, canvas.height - 6, 'left');
-    if (p2) drawPlayerLabel(p2, canvas.width - 6, canvas.height - 6, 'right');
+    // Nomes acima do rodapé de controles: antes ficavam na borda inferior
+    // (cortados) e sobre o texto das teclas.
+    if (p1) drawPlayerLabel(p1, 8, canvas.height - 30, 'left');
+    if (p2) drawPlayerLabel(p2, canvas.width - 8, canvas.height - 30, 'right');
 
     if (messageTimer > 0) {
         ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, canvas.height / 2 - 36, canvas.width, 72);
@@ -228,8 +336,13 @@ function drawScreenHUD() {
 }
 
 function drawPlayerLabel(p, x, y, align) {
-    pixelText(p.pname || p.role, x, y - 16, 13, HUD_PURPLE, align);
-    pixelText(`${p.pos || p.role}  ${p.number}  OVR ${p.overall || ''}`, x, y, 9, HUD_PURPLE, align);
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,12,8,0.62)';
+    const w = 168;
+    ctx.fillRect(align === 'left' ? x - 4 : x - w + 4, y - 30, w, 36);
+    ctx.restore();
+    pixelText(p.pname || p.role, x, y - 18, 13, HUD_PURPLE, align);
+    pixelText(`${p.pos || p.role}  ${p.number}  OVR ${p.overall || ''}`, x, y - 2, 9, HUD_PURPLE, align);
 }
 
 // ======================================================
