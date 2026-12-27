@@ -14,6 +14,10 @@ function drawChargeBar() {
         ctx.fillStyle = activePlayer.isChargingLongPass ? '#58d6ff' : (pct > 0.82 ? '#FF2222' : pct > 0.55 ? '#FF8A00' : '#FFEA00');
         ctx.fillRect(bx2, by2, bw * pct, 6);
         ctx.strokeStyle = '#fff'; ctx.strokeRect(bx2, by2, bw, 6);
+        if (activePlayer.isChargingShoot && (activePlayer.lowShotCharged ||
+            (typeof keys !== 'undefined' && keys.q))) {
+            pixelText('RASTEIRO', sp.x, by2 + 16, 8, '#7CFC9A', 'center');
+        }
     }
 }
 
@@ -208,7 +212,7 @@ function drawScreenHUD() {
     ctx.fillRect(bx - 2, by - 2, 4, 4);
 
     // Rodapé de controles da partida (teclas reais do jogo).
-    pixelText('SETAS mover · S passe · D chute · E correr · A lançamento/carrinho · T área técnica · Q/W mentalidade · ESC pausa',
+    pixelText('SETAS mover · S passe · D chute (Q junto = rasteiro) · E correr · A lançamento/carrinho · T área técnica · Q/W mentalidade · ESC pausa',
         canvas.width / 2, canvas.height - 8, 8, 'rgba(255,255,255,0.85)', 'center');
 
     const p1 = closestToBall[1], p2 = closestToBall[2];

@@ -4,7 +4,7 @@
 const ball = {
     x: FIELD_MID_X, y: FIELD_MID_Y, z: 0,
     vx: 0, vy: 0, vz: 0,
-    radius: 6, friction: 0.980, gravity: 0.55,
+    radius: 6, friction: 0.980, airDrag: 0.9965, gravity: 0.34,
     isSupercharged: false, trail: [], rotation: 0,
     owner: null,
     intendedReceiver: null,
@@ -31,13 +31,25 @@ const ball = {
             this.isSupercharged = false;
             if (typeof noteBallTouch === 'function') noteBallTouch(this.owner, 'dribble');
         } else {
-            this.vx *= this.friction; this.vy *= this.friction;
+            // Fisica do voo: no ar so resistencia leve (a bola mantem a
+            // velocidade e a parabola fica esticada/coerente); o atrito
+            // forte do gramado so vale rolando no chao. Antes o atrito do
+            // chao era aplicado no ar e a bola despencava artificialmente.
+            const airborne = this.z > 0 || this.vz > 0;
+            const drag = airborne ? this.airDrag : this.friction;
+            this.vx *= drag; this.vy *= drag;
             this.x += this.vx; this.y += this.vy;
 
-            if (this.z > 0 || this.vz !== 0) {
-                this.z += this.vz;
+            if (airborne) {
                 this.vz -= this.gravity;
-                if (this.z <= 0) { this.z = 0; this.vz *= -0.35; if (Math.abs(this.vz) < 1.5) this.vz = 0; }
+                this.z += this.vz;
+                if (this.z <= 0) {
+                    this.z = 0;
+                    // Quique: perde energia vertical e horizontal, sem
+                    // quiques eternos; impacto fraco vira rolamento.
+                    this.vz = Math.abs(this.vz) > 1.6 ? -this.vz * 0.42 : 0;
+                    this.vx *= 0.82; this.vy *= 0.82;
+                }
             }
             if (Math.abs(this.vx) < 3 && Math.abs(this.vy) < 3) this.isSupercharged = false;
         }

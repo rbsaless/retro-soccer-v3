@@ -171,10 +171,29 @@ function changeUserMentality(delta) {
     }
     return true;
 }
+// Q tem dois papeis: fora da carga do chute, baixa a mentalidade; segurado
+// junto da carga (D), e o modificador de chute rasteiro. Para os dois jeitos
+// funcionarem (Q antes ou depois do D), a mentalidade do Q so e aplicada ao
+// SOLTAR a tecla, e e cancelada se o D entrar no meio (vira modificador).
+let qMentalityPending = false;
+function cancelQMentality() { qMentalityPending = false; }
 function handleTacticsKey(e) {
     if (!e || e.repeat) return false;
-    if (e.code === 'KeyQ') { if (changeUserMentality(-1)) { e.preventDefault(); return true; } }
+    if (e.code === 'KeyQ') {
+        e.preventDefault();
+        if (typeof keys !== 'undefined' && keys.d) { qMentalityPending = false; return true; }
+        qMentalityPending = true;
+        return true;
+    }
     if (e.code === 'KeyW') { if (changeUserMentality(1)) { e.preventDefault(); return true; } }
+    return false;
+}
+function handleTacticsKeyUp(e) {
+    if (!e || e.code !== 'KeyQ') return false;
+    if (qMentalityPending) {
+        qMentalityPending = false;
+        if (changeUserMentality(-1)) { e.preventDefault(); return true; }
+    }
     return false;
 }
 

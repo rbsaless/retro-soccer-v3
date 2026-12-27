@@ -10,7 +10,8 @@ Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript p
 
 - Setas: mover
 - S: passe
-- D: chute (segure para carregar; carga máxima pode isolar ou buscar o ângulo)
+- D: chute (segure para carregar a força; sem Q ele sobe, carga máxima pode isolar ou buscar o ângulo)
+- Q + D: chute rasteiro (segure Q junto da carga: ganha força, mas vai rasteiro; Q fora da carga baixa a mentalidade)
 - Lateral, tiro de meta e escanteio: setas miram, S cobra curto e D cobra forte/longe
 - E: correr
 - ESC: pausar

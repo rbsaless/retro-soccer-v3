@@ -373,7 +373,7 @@ function executeRestart(state, strong) {
         ty = receiver.y + (receiver.y <= FIELD_MID_Y ? 18 : -18);
         if (state.type === 'THROW_IN') {
             power = clamp(dist * 0.040, strong ? 15 : 10.5, strong ? 21 : 16);
-            loft = strong ? 3.4 : 2.5;
+            loft = strong ? 2.7 : 2.0;
         } else {
             power = clamp(dist * 0.034, strong ? 22 : 15, strong ? 29 : 21);
             const flight = clamp(dist / (power * 0.88), 20, 52);
@@ -383,7 +383,7 @@ function executeRestart(state, strong) {
         tx = state.x + aim.x * 520;
         ty = state.y + aim.y * 520;
         power = strong ? 22 : 15;
-        loft = strong ? 5 : 2.5;
+        loft = strong ? 4.0 : 2.0;
     }
 
     const dx = tx - state.x, dy = ty - state.y;
