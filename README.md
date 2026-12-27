@@ -2,7 +2,7 @@
 
 ![Logo oficial](assets/logo-retro-soccer-world-edition.png)
 
-Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript puro, sem etapa de build.
+Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript puro, sem etapa de build. O campo usa proporções oficiais (105 x 68 m em escala própria), com grande/pequena área, marca do pênalti, círculo central e gol na mesma razão do campo real.
 
 **Jogar online:** https://raw.githack.com/rbsaless/retro-soccer-v3/main/index.html
 
@@ -10,7 +10,8 @@ Jogo de futebol retrô de seleções e clubes, feito em HTML, CSS e JavaScript p
 
 - Setas: mover
 - S: passe
-- D: chute (segure para carregar a força)
+- D: chute (segure para carregar; carga máxima pode isolar ou buscar o ângulo)
+- Lateral, tiro de meta e escanteio: setas miram, S cobra curto e D cobra forte/longe
 - E: correr
 - ESC: pausar
 

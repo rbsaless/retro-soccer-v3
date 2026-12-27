@@ -6,12 +6,12 @@
 // ======================================================
 function drawChargeBar() {
     if (activePlayer && (activePlayer.isChargingShoot || activePlayer.isChargingLongPass)) {
-        const maxCharge = activePlayer.isChargingLongPass ? 30 : 12;
+        const maxCharge = activePlayer.isChargingLongPass ? 30 : 42;
         const pct = clamp(activePlayer.chargeAmount / maxCharge, 0, 1);
         const sp = worldToScreen(activePlayer.x, activePlayer.y);
         const bw = 60, bx2 = sp.x - bw / 2, by2 = sp.y + 42;
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bx2, by2, bw, 6);
-        ctx.fillStyle = activePlayer.isChargingLongPass ? '#58d6ff' : (pct > 0.7 ? '#FF3333' : '#FFEA00');
+        ctx.fillStyle = activePlayer.isChargingLongPass ? '#58d6ff' : (pct > 0.82 ? '#FF2222' : pct > 0.55 ? '#FF8A00' : '#FFEA00');
         ctx.fillRect(bx2, by2, bw * pct, 6);
         ctx.strokeStyle = '#fff'; ctx.strokeRect(bx2, by2, bw, 6);
     }
@@ -185,16 +185,16 @@ function drawScoreBug() {
 function drawScreenHUD() {
     drawScoreBug();
 
-    const mapW = 240, mapH = 118, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 24;
+    const mapW = 210, mapH = 136, mapX = (canvas.width - mapW) / 2, mapY = canvas.height - mapH - 24;
     ctx.fillStyle = 'rgba(55,75,110,0.75)';
     ctx.fillRect(mapX, mapY, mapW, mapH);
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
     ctx.strokeRect(mapX, mapY, mapW, mapH);
     ctx.beginPath(); ctx.moveTo(mapX + mapW / 2, mapY); ctx.lineTo(mapX + mapW / 2, mapY + mapH); ctx.stroke();
-    ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 16, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeRect(mapX, mapY + mapH * 0.22, 34, mapH * 0.56);
-    ctx.strokeRect(mapX + mapW - 34, mapY + mapH * 0.22, 34, mapH * 0.56);
+    ctx.beginPath(); ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeRect(mapX, mapY + mapH * 0.203, 40, mapH * 0.594);
+    ctx.strokeRect(mapX + mapW - 40, mapY + mapH * 0.203, 40, mapH * 0.594);
     ctx.setLineDash([]);
 
     allPlayers.forEach(p => {

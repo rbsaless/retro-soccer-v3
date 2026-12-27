@@ -11,17 +11,25 @@ const ball = {
     gkHands: false,
     gkHoldTimer: 0,      // quadros restantes p/ o goleiro repor a bola (watchdog)
     lastKickPlayer: null, // autor provável do gol p/ apresentação estilo 96
+    lastTouchPlayer: null, // último toque p/ lateral/tiro de meta/escanteio
+    lastTouchTeam: 0,
+    shotInfo: null,       // chute em andamento (força, alvo, altura) p/ defesa do goleiro
+    woodworkCooldown: 0,
     kickoffIdleTimer: 0, // saída de bola humana parada: repõe sozinha após ~6s
 
     update() {
         if (isGoalScored) return;
+        if (typeof restartState !== 'undefined' && restartState) return;
+        if (this.woodworkCooldown > 0) this.woodworkCooldown--;
 
+        const prevX = this.x, prevY = this.y, prevZ = this.z;
         if (this.owner) {
             const off = 15 * persp(this.owner.y);
             this.x = this.owner.x + this.owner.facingX * off;
             this.y = this.owner.y + this.owner.facingY * off + 6;
             this.z = 0; this.vx = 0; this.vy = 0; this.vz = 0;
             this.isSupercharged = false;
+            if (typeof noteBallTouch === 'function') noteBallTouch(this.owner, 'dribble');
         } else {
             this.vx *= this.friction; this.vy *= this.friction;
             this.x += this.vx; this.y += this.vy;
@@ -35,39 +43,112 @@ const ball = {
         }
 
         this.rotation += Math.hypot(this.vx, this.vy) * 0.05;
-
         if (this.isSupercharged || Math.hypot(this.vx, this.vy) > 4) {
             this.trail.push({ x: this.x, y: this.y, z: this.z });
             if (this.trail.length > 10) this.trail.shift();
         } else if (this.trail.length > 0) this.trail.shift();
 
-        if (this.y < FIELD_TOP + 4) { this.y = FIELD_TOP + 4; this.vy *= -0.75; }
-        if (this.y > FIELD_BOTTOM - 4) { this.y = FIELD_BOTTOM - 4; this.vy *= -0.75; }
-
-        const nearPost = Math.abs(this.y - GOAL_TOP) < 20 || Math.abs(this.y - GOAL_BOTTOM) < 20;
-        const nearBar = this.y > GOAL_TOP && this.y < GOAL_BOTTOM && this.z >= 34 && this.z < 54;
-        const hitWoodwork = (nearPost || nearBar) && Math.abs(this.vx) > 4.5;
-        if (this.x < FIELD_LEFT + 6) {
-            if (this.y > GOAL_TOP && this.y < GOAL_BOTTOM && this.z < 40) {
-                // Quem defende a ESQUERDA sofreu o gol; o outro time marca.
-                if (this.x < FIELD_LEFT - 6 && !isGoalScored) registerGoal(teamDefendingLeft === 1 ? 2 : 1, 'left');
-            } else {
-                if (hitWoodwork && matchState === 'PLAYING') {
-                    if (typeof audioManager !== 'undefined') audioManager.playEffect('post', 0.95);
-                    if (typeof stadiumReaction === 'function') stadiumReaction('ooh', 0);
-                }
-                this.x = FIELD_LEFT + 6; this.vx *= -0.75;
+        // Fora da partida (trailer/menu) mantém o comportamento antigo de
+        // contenção; em jogo, a bola sai de verdade e gera o reinício certo.
+        if (matchState !== 'PLAYING') {
+            if (this.y < FIELD_TOP + 4) { this.y = FIELD_TOP + 4; this.vy *= -0.75; }
+            if (this.y > FIELD_BOTTOM - 4) { this.y = FIELD_BOTTOM - 4; this.vy *= -0.75; }
+            const trailerGoal = this.y > GOAL_TOP && this.y < GOAL_BOTTOM && this.z < GOAL_CROSSBAR_Z;
+            if (this.x < FIELD_LEFT + 6) {
+                if (trailerGoal) {
+                    if (this.x < FIELD_LEFT - 6 && !isGoalScored) registerGoal(teamDefendingLeft === 1 ? 2 : 1, 'left');
+                } else { this.x = FIELD_LEFT + 6; this.vx *= -0.75; }
+            } else if (this.x > FIELD_RIGHT - 6) {
+                if (trailerGoal) {
+                    if (this.x > FIELD_RIGHT + 6 && !isGoalScored) registerGoal(teamDefendingLeft === 1 ? 1 : 2, 'right');
+                } else { this.x = FIELD_RIGHT - 6; this.vx *= -0.75; }
             }
-        } else if (this.x > FIELD_RIGHT - 6) {
-            if (this.y > GOAL_TOP && this.y < GOAL_BOTTOM && this.z < 40) {
-                // Quem defende a DIREITA sofreu o gol; o outro time marca.
-                if (this.x > FIELD_RIGHT + 6 && !isGoalScored) registerGoal(teamDefendingLeft === 1 ? 1 : 2, 'right');
+            return;
+        }
+
+        // Cruzamentos neste quadro. Usa a fração do segmento para decidir
+        // qual linha foi cruzada primeiro (importa perto do canto) e onde a
+        // bola estava em y/z ao cruzar a linha de fundo.
+        const crossings = [];
+        const addCrossing = (kind, line, from, to) => {
+            const denom = to - from;
+            if (!denom) return;
+            const t = (line - from) / denom;
+            if (t >= 0 && t <= 1) crossings.push({ kind, line, t });
+        };
+        if (prevY >= FIELD_TOP - this.radius && this.y < FIELD_TOP - this.radius) {
+            addCrossing('THROW_IN', FIELD_TOP - this.radius, prevY, this.y);
+        }
+        if (prevY <= FIELD_BOTTOM + this.radius && this.y > FIELD_BOTTOM + this.radius) {
+            addCrossing('THROW_IN', FIELD_BOTTOM + this.radius, prevY, this.y);
+        }
+        if (prevX >= FIELD_LEFT - this.radius && this.x < FIELD_LEFT - this.radius) {
+            addCrossing('END_LEFT', FIELD_LEFT - this.radius, prevX, this.x);
+        }
+        if (prevX <= FIELD_RIGHT + this.radius && this.x > FIELD_RIGHT + this.radius) {
+            addCrossing('END_RIGHT', FIELD_RIGHT + this.radius, prevX, this.x);
+        }
+        crossings.sort((a, b) => a.t - b.t);
+        const crossing = crossings[0];
+        if (!crossing) return;
+
+        const crossX = lerp(prevX, this.x, crossing.t);
+        const crossY = lerp(prevY, this.y, crossing.t);
+        const crossZ = Math.max(0, lerp(prevZ, this.z, crossing.t));
+        const lastTeam = this.lastTouchTeam || (this.owner ? this.owner.teamId : globalPossession) || 1;
+        const otherTeam = lastTeam === 1 ? 2 : 1;
+
+        if (crossing.kind === 'THROW_IN') {
+            if (typeof startRestart === 'function') {
+                startRestart('THROW_IN', otherTeam, crossX, crossing.line, 'sideline');
+            }
+            return;
+        }
+
+        const leftGoal = crossing.kind === 'END_LEFT';
+        const defendingTeam = leftGoal ? teamDefendingLeft : (teamDefendingLeft === 1 ? 2 : 1);
+        const attackingTeam = defendingTeam === 1 ? 2 : 1;
+        const betweenPosts = crossY > GOAL_TOP + 2 && crossY < GOAL_BOTTOM - 2;
+        const underBar = crossZ < GOAL_CROSSBAR_Z;
+
+        // Trave/travessão: rebate para dentro e o lance continua, sem trocar
+        // o último toque (se sair depois, vale o toque anterior à trave).
+        const nearPost = Math.abs(crossY - GOAL_TOP) <= 9 || Math.abs(crossY - GOAL_BOTTOM) <= 9;
+        const nearBar = betweenPosts && Math.abs(crossZ - GOAL_CROSSBAR_Z) <= 7;
+        if ((nearPost && crossZ < GOAL_CROSSBAR_Z + 8) || nearBar) {
+            if (this.woodworkCooldown <= 0) {
+                this.woodworkCooldown = 24;
+                this.x = leftGoal ? FIELD_LEFT + 10 : FIELD_RIGHT - 10;
+                this.y = clamp(crossY, FIELD_TOP + 12, FIELD_BOTTOM - 12);
+                this.z = Math.max(0, crossZ - 3);
+                this.vx = Math.abs(this.vx) * 0.68 * (leftGoal ? 1 : -1);
+                this.vy += (crossY <= FIELD_MID_Y ? -1 : 1) * (nearPost ? 2.4 : 0.8);
+                this.vz = Math.min(this.vz, 1.2);
+                this.isSupercharged = false;
+                if (typeof audioManager !== 'undefined') audioManager.playEffect('post', 0.95);
+                if (typeof stadiumReaction === 'function') stadiumReaction('ooh', attackingTeam);
+            }
+            return;
+        }
+
+        if (betweenPosts && underBar) {
+            // Gol tem prioridade sobre qualquer saída. A bola entra na rede
+            // antes de registrar, para a comemoração/replay continuarem iguais.
+            this.x = leftGoal ? FIELD_LEFT - 18 : FIELD_RIGHT + 18;
+            this.y = crossY;
+            this.z = crossZ;
+            this.vx = 0; this.vy = 0; this.vz = 0;
+            registerGoal(attackingTeam, leftGoal ? 'left' : 'right');
+            return;
+        }
+
+        // Linha de fundo fora do gol ou por cima: último toque da defesa =
+        // escanteio para o ataque; último toque do ataque = tiro de meta.
+        if (typeof startRestart === 'function') {
+            if (lastTeam === defendingTeam) {
+                startRestart('CORNER', attackingTeam, leftGoal ? FIELD_LEFT : FIELD_RIGHT, crossY, 'endline');
             } else {
-                if (hitWoodwork && matchState === 'PLAYING') {
-                    if (typeof audioManager !== 'undefined') audioManager.playEffect('post', 0.95);
-                    if (typeof stadiumReaction === 'function') stadiumReaction('ooh', 0);
-                }
-                this.x = FIELD_RIGHT - 6; this.vx *= -0.75;
+                startRestart('GOAL_KICK', defendingTeam, leftGoal ? FIELD_LEFT : FIELD_RIGHT, crossY, 'endline');
             }
         }
     },
@@ -139,8 +220,8 @@ function registerGoal(scoringTeam, side) {
     // Posiciona os jogadores do time que marcou em roda de comemoração e solta
     // o confete — animação definida em animacao.js (celebrateGoal), reaproveitada
     // tanto numa partida de verdade quanto no trailer do jogo.
-    const celebX = side === 'left' ? FIELD_LEFT + 170 : FIELD_RIGHT - 170;
-    const celebY = clamp(ball.y, FIELD_TOP + 110, FIELD_BOTTOM - 110);
+    const celebX = side === 'left' ? FIELD_LEFT + 250 : FIELD_RIGHT - 250;
+    const celebY = clamp(ball.y, FIELD_TOP + 150, FIELD_BOTTOM - 150);
     celebrateGoal(allPlayers, scoringTeam, celebX, celebY);
     // Corte lateral GOOL + explosão da torcida/rede (só partida real;
     // no trailer a comemoração em campo continua como antes).
@@ -170,6 +251,8 @@ function assignBallOwner(player) {
     ball.gkHands = player.role === 'GK' && ball.intendedReceiver !== player;
     ball.owner = player;
     ball.intendedReceiver = null;
+    ball.shotInfo = null;
+    if (typeof noteBallTouch === 'function') noteBallTouch(player, 'capture');
     globalPossession = player.teamId;
     // Jogadores com DRI mais alto seguram a bola com mais confiança antes de
     // decidir a jogada. O tempo é generoso de propósito: é ele que dá ao

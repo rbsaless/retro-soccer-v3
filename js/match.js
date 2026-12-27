@@ -6,32 +6,30 @@ const ctx = canvas.getContext('2d');
 // ======================================================
 // MUNDO / CAMPO
 // ======================================================
-//const WORLD_W = 1800, WORLD_H = 1100;
-// Campo aumentado em ~30% (mantendo a mesma proporção/moldura de arquibancada
-// ao redor) em relação ao tamanho original, a pedido do usuário.
-const WORLD_W = 2960, WORLD_H = 1960;
-const FIELD_LEFT = 100, FIELD_RIGHT = 2860, FIELD_TOP = 100, FIELD_BOTTOM = 1760;
+// Campo em proporção oficial 105 x 68 m, com escala própria de
+// 32 unidades do jogo por metro. Assim, todas as marcações abaixo usam a
+// mesma razão do campo real (a grande área não é mais uma versão achatada):
+// grande área 16,5 x 40,32 m; pequena área 5,5 x 18,32 m; pênalti a 11 m;
+// círculo central e arco com raio de 9,15 m; gol com 7,32 m de largura.
+const FIELD_UNITS_PER_METER = 32;
+const WORLD_W = 3640, WORLD_H = 2576;
+const FIELD_LEFT = 140, FIELD_RIGHT = 3500, FIELD_TOP = 120, FIELD_BOTTOM = 2296;
 
-const FIELD_W = FIELD_RIGHT - FIELD_LEFT, FIELD_H = FIELD_BOTTOM - FIELD_TOP;
+const FIELD_W = FIELD_RIGHT - FIELD_LEFT, FIELD_H = FIELD_BOTTOM - FIELD_TOP; // 3360 x 2176
 const FIELD_MID_X = FIELD_LEFT + FIELD_W / 2, FIELD_MID_Y = FIELD_TOP + FIELD_H / 2;
 
-const GOAL_HALF = 104;
+const GOAL_HALF = 117;              // 3,66 m para cada lado (7,32 m no total)
 const GOAL_TOP = FIELD_MID_Y - GOAL_HALF, GOAL_BOTTOM = FIELD_MID_Y + GOAL_HALF;
+const GOAL_CROSSBAR_Z = 48;         // altura jogável do travessão (escala visual do sprite)
 
-// ------------------------------------------------------
-// Marcações do campo (círculo central, grande área, pequena área etc.)
-// Todas escaladas ~30% maiores que o tamanho original, na mesma proporção
-// entre si (regra oficial de campo: raio do círculo = distância até a marca
-// do pênalti, então o "arco" da grande área continua batendo certinho).
-// ------------------------------------------------------
-const CENTER_CIRCLE_RADIUS = 182;   // era 140
-const PENALTY_BOX_DEPTH = 312;      // era 240 — profundidade da grande área
-const PENALTY_BOX_HALF_H = 338;     // era 260 — meia-altura da grande área
-const GOAL_BOX_DEPTH = 104;         // era 80  — profundidade da pequena área
-const GOAL_BOX_HALF_H = 143;        // era 110 — meia-altura da pequena área
-const PENALTY_SPOT_DIST = 208;      // era 160 — distância da marca do pênalti
-const CORNER_ARC_RADIUS = 20;       // era 15
-const GOAL_NET_DEPTH = 42;          // era 32  — profundidade visual da rede do gol
+const CENTER_CIRCLE_RADIUS = 293;   // 9,15 m
+const PENALTY_BOX_DEPTH = 528;      // 16,5 m — profundidade da grande área
+const PENALTY_BOX_HALF_H = 645;     // 20,16 m — meia-largura da grande área
+const GOAL_BOX_DEPTH = 176;         // 5,5 m — profundidade da pequena área
+const GOAL_BOX_HALF_H = 293;        // 9,16 m — meia-largura da pequena área
+const PENALTY_SPOT_DIST = 352;      // 11 m — distância da marca do pênalti
+const CORNER_ARC_RADIUS = 32;       // 1 m
+const GOAL_NET_DEPTH = 54;          // profundidade visual da rede do gol
 const fx = (p) => FIELD_LEFT + p * FIELD_W;
 const fy = (p) => FIELD_TOP + p * FIELD_H;
 const persp = (y) => 0.78 + 0.34 * clamp((y - FIELD_TOP) / FIELD_H, 0, 1);
@@ -44,8 +42,8 @@ function updateCamera(targetX, targetY, ease) {
     // do que na vista reta, senão a caixa do gol fica cortada na borda da
     // tela justamente no ataque (o entorno aparece atrás do gol, como no
     // Futebol 96).
-    camera.x = clamp(camera.x, FIELD_LEFT + 170, FIELD_RIGHT - 170);
-    camera.y = clamp(camera.y, FIELD_TOP + 170, FIELD_BOTTOM - 170);
+    camera.x = clamp(camera.x, FIELD_LEFT + 120, FIELD_RIGHT - 120);
+    camera.y = clamp(camera.y, FIELD_TOP + 120, FIELD_BOTTOM - 120);
 }
 
 // ======================================================
@@ -62,25 +60,25 @@ function updateCamera(targetX, targetY, ease) {
 const CAM_AX = 1.035, CAM_AY = 0.345;   // eixo do comprimento (+x) na tela
 const CAM_BX = -0.313, CAM_BY = 0.534;  // eixo da largura (+y), mais comprimido p/ o estádio entrar no enquadramento
 let viewShakeX = 0, viewShakeY = 0, viewZoom = 1;
-let matchViewZoom = 0.75;      // zoom suave da câmera da partida
+let matchViewZoom = 0.62;      // zoom suave da câmera da partida
 let matchSpriteScale = 0.92;   // jogadores/bola/gol não encolhem junto com o campo
 function actorViewScale() { return Math.max(viewZoom, matchSpriteScale || 0); }
 function updateMatchView() {
-    let targetZoom = 0.75;
+    let targetZoom = 0.62;
     let targetSprite = 0.92;
     if (matchState.startsWith('INTRO_')) {
-        targetZoom = 0.66;
+        targetZoom = 0.55;
         targetSprite = matchState === 'INTRO_DISPERSE' ? 0.92 : 0.80;
     } else if (matchState === 'PENALTIES') {
-        targetZoom = 0.94;
+        targetZoom = 0.88;
         targetSprite = 0.96;
     } else if (matchState === 'PLAYING') {
         const edge = clamp(Math.max(
             Math.abs(ball.x - FIELD_MID_X) / (FIELD_W / 2),
             Math.abs(ball.y - FIELD_MID_Y) / (FIELD_H / 2)), 0, 1);
-        targetZoom = 0.75 + edge * 0.11; // abre no meio-campo, fecha no ataque
+        targetZoom = 0.62 + edge * 0.10; // campo maior na tela; fecha um pouco nas bordas/gols
     } else if (matchState === 'HALFTIME' || matchState === 'FULLTIME') {
-        targetZoom = 0.80;
+        targetZoom = 0.68;
         targetSprite = 0.88;
     }
     matchViewZoom = lerp(matchViewZoom, targetZoom, 0.045);
@@ -164,7 +162,7 @@ let introTimer = 0;
 let screenShake = 0;
 let celebrationTeamId = null;
 
-let stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0 };
+let stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0 };
 
 const audioManager = new AudioManager();
 window.audioManager = audioManager;
@@ -741,22 +739,22 @@ let goalResetTimer = 0; // quadros de comemoração até a saída de bola (watch
 let messageTimer = 0, matchMessage = "";
 let globalPossession = 0;
 let activePlayer = null;
-let referee = { x: FIELD_MID_X - 260, y: FIELD_MID_Y + 300, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
+let referee = { x: FIELD_MID_X - 320, y: FIELD_MID_Y + 370, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
 let teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
 // `particles` (papel picado / confete) e as funções que o animam agora moram
 // em animacao.js, junto com o resto das animações de celebração do jogo.
 
 function resetReferee() {
-    referee = { x: FIELD_MID_X - 260, y: FIELD_MID_Y + 300, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
+    referee = { x: FIELD_MID_X - 320, y: FIELD_MID_Y + 370, vx: 0, vy: 0, facingX: 1, facingY: 0, moving: false, animPhase: 0, whistle: 0, cardFlash: 0, cardColor: '#FFD84D' };
 }
 
 // Posicionamento do árbitro: sistema diagonal, PERTO do lance (pedido do
 // Rômulo: antes ficava longe demais). Alvo a ~276px da bola e distância
 // mínima de 190px: acompanha a jogada de perto, sem ficar colado nela nem
 // atrapalhar passe/chute, desviando dos jogadores.
-const REFEREE_TARGET_BACK = 185;   // atrás da linha da bola
-const REFEREE_TARGET_SIDE = 205;   // deslocado para o lado
-const REFEREE_MIN_BALL_DIST = 190; // nunca mais perto que isto da bola
+const REFEREE_TARGET_BACK = 225;   // atrás da linha da bola
+const REFEREE_TARGET_SIDE = 250;   // deslocado para o lado
+const REFEREE_MIN_BALL_DIST = 230; // nunca mais perto que isto da bola
 function updateReferee() {
     const focusX = ball.owner ? ball.owner.x : ball.x;
     const focusY = ball.owner ? ball.owner.y : ball.y;
@@ -767,9 +765,9 @@ function updateReferee() {
     let targetX = focusX - attackDir * REFEREE_TARGET_BACK;
     let targetY = focusY + side * REFEREE_TARGET_SIDE;
     // Perto das áreas, aproxima-se da entrada da área sem entrar nela.
-    if (Math.abs(focusX - FIELD_LEFT) < 430 || Math.abs(focusX - FIELD_RIGHT) < 430) {
-        targetX = focusX - attackDir * 150;
-        targetY = FIELD_MID_Y + side * 230;
+    if (Math.abs(focusX - FIELD_LEFT) < PENALTY_BOX_DEPTH || Math.abs(focusX - FIELD_RIGHT) < PENALTY_BOX_DEPTH) {
+        targetX = focusX - attackDir * 185;
+        targetY = FIELD_MID_Y + side * 285;
     }
     targetX = clamp(targetX, FIELD_LEFT + 70, FIELD_RIGHT - 70);
     targetY = clamp(targetY, FIELD_TOP + 70, FIELD_BOTTOM - 70);
@@ -790,7 +788,7 @@ function updateReferee() {
 
     const dx = targetX - referee.x, dy = targetY - referee.y;
     const dist = Math.hypot(dx, dy);
-    const speed = dist > 420 ? 3.8 : dist > 180 ? 2.9 : 2.0; // corre atrás do lance, anda perto dele
+    const speed = dist > 520 ? 4.2 : dist > 220 ? 3.2 : 2.2; // corre atrás do lance, anda perto dele
     const wantVx = dist > 14 ? (dx / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
     const wantVy = dist > 14 ? (dy / dist) * Math.min(speed, dist * 0.045 + 0.7) : 0;
     referee.vx = lerp(referee.vx, wantVx, 0.08);
@@ -853,6 +851,7 @@ function applyFoul(tackler, victim, kind) {
         ball.x = victim.x + (dirX / len) * 18;
         ball.y = victim.y + (dirY / len) * 18;
     }
+    if (typeof noteBallTouch === 'function') noteBallTouch(victim, 'foul');
     awardCard(tackler.teamId, tackler, cfg.card);
     tackler.kickCooldown = 30;
     victim.kickCooldown = 14;
@@ -873,7 +872,7 @@ function applyFoul(tackler, victim, kind) {
 // a base de cada ponto vem da projeção do campo e a altura sobe na vertical.
 const GOAL_HEIGHT = 82;        // altura do travessão na tela (acima do goleiro)
 const GOAL_BACK_HEIGHT = 46;   // altura do fundo inclinado
-const GOAL_DEPTH_WORLD = 58;  // profundidade da caixa, em unidades do campo
+const GOAL_DEPTH_WORLD = 66;  // profundidade da caixa, em unidades do campo
 function drawGoal96(gx, side) {
     const dir = side === 0 ? -1 : 1; // para fora do campo
     const z = actorViewScale();
@@ -1059,7 +1058,7 @@ function finishMatchSetup() {
     // estatísticas, tempo e cartões da partida anterior (só o fluxo de
     // torneio resetava).
     scoreMyTeam = 0; scoreOppTeam = 0;
-    stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0 };
+    stats = { possession1: 0, possession2: 0, possessionNeutral: 0, shots1: 0, shots2: 0, throwIns1: 0, throwIns2: 0, corners1: 0, corners2: 0, goalKicks1: 0, goalKicks2: 0 };
     currentHalf = 1;
     matchTimer = HALF_DURATION;
     teamCards = { 1: { yellow: 0, red: 0 }, 2: { yellow: 0, red: 0 } };
@@ -1070,10 +1069,10 @@ function finishMatchSetup() {
     resetReferee();
     if (typeof resetStadiumMatchState === 'function') resetStadiumMatchState();
     else { buildPitchTexture(); generateCrowd(); }
-    allPlayers = []; activePlayer = null; ball.owner = null; ball.lastKickPlayer = null;
+    allPlayers = []; activePlayer = null; ball.owner = null; ball.lastKickPlayer = null; ball.lastTouchPlayer = null; ball.lastTouchTeam = 0; ball.shotInfo = null; if (typeof resetRestartState === 'function') resetRestartState();
     ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0;
     camera.x = FIELD_MID_X; camera.y = FIELD_MID_Y - 20;
-    matchViewZoom = 0.66; matchSpriteScale = 0.80;
+    matchViewZoom = 0.55; matchSpriteScale = 0.80;
 
     // Gera (ou recupera, se já gerado antes) o elenco de 22 jogadores de cada time.
     const squad1 = generateSquadForTeam(myTeamId);
@@ -1201,7 +1200,8 @@ function resetPositionsForKickoff() {
         p.x = getKickoffX(p.baseX, p.teamId); p.y = p.baseY;
         p.vx = 0; p.vy = 0; p.sprintTrail = []; p.kickCooldown = 0; p.celebSlot = null; p.dribbleTimer = 0; p.makingRun = false; p.runTimer = 0; p.recoveryTimer = 0;
     });
-    ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.owner = null; ball.intendedReceiver = null;
+    ball.x = FIELD_MID_X; ball.y = FIELD_MID_Y; ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0; ball.owner = null; ball.intendedReceiver = null; ball.shotInfo = null; ball.lastTouchPlayer = null; ball.lastTouchTeam = 0;
+    if (typeof resetRestartState === 'function') resetRestartState();
     globalPossession = 0; activePlayer = null;
     giveKickoffPossession(kickoffTeam);
 }
@@ -1262,7 +1262,7 @@ function handleIntroAnimation() {
             const dx = p.lineupX - p.x, dy = p.lineupY - p.y;
             const dist = Math.hypot(dx, dy);
             if (dist > 4) {
-                const stepLen = Math.min(6.0, dist);
+                const stepLen = Math.min(7.2, dist);
                 p.x += dx / dist * stepLen;
                 p.y += dy / dist * stepLen;
                 p.facingX = dx / dist; p.facingY = dy / dist;
@@ -1324,7 +1324,7 @@ function gameLoop() {
         return;
     }
 
-    const steps = (replayActive || varReview || offsideStoppage || matchState === 'PENALTIES') ? 1 : (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
+    const steps = (replayActive || varReview || offsideStoppage || (typeof restartState !== 'undefined' && restartState) || matchState === 'PENALTIES') ? 1 : (gameMode === 'CVC' || gameMode === 'COACH') ? gameSpeed : 1;
     for (let i = 0; i < steps; i++) step();
 
     requestAnimationFrame(gameLoop);
@@ -1347,8 +1347,10 @@ function step() {
     if (matchState === 'PLAYING' && !replayShowing && !varReview && !offsideStoppage) updateOffsideTimers();
     const varShowing = matchState === 'PLAYING' && updateVarReview();
     const offsideShowing = matchState === 'PLAYING' && !varShowing && updateOffsideStoppage();
-    const frozenShowing = replayShowing || varShowing || offsideShowing;
-    if (matchState === 'PLAYING' && !frozenShowing) updateCamera(ball.x, ball.y, 0.07);
+    const restartShowing = matchState === 'PLAYING' && !replayShowing && !varShowing && !offsideShowing && typeof updateRestart === 'function' && updateRestart();
+    const frozenShowing = replayShowing || varShowing || offsideShowing || restartShowing;
+    if (matchState === 'PLAYING' && restartShowing && restartState) { const rc = restartCameraTarget(restartState); updateCamera(rc.x, rc.y, 0.09); }
+    else if (matchState === 'PLAYING' && !frozenShowing) updateCamera(ball.x, ball.y, 0.07);
     else if (matchState === 'INTRO_WALK' || matchState === 'INTRO_LINEUP' || matchState === 'INTRO_ROSTERS' || matchState === 'INTRO_DISPERSE') updateCamera(FIELD_MID_X, FIELD_MID_Y - 20, 0.05);
     else if (matchState !== 'PLAYING') updateCamera(FIELD_MID_X, FIELD_MID_Y, 0.05);
 
@@ -1378,6 +1380,7 @@ function step() {
         drawActorsSorted(true);
         ball.draw(ctx);
         drawStadiumOverlay(time);
+        if (restartShowing && typeof drawRestartOverlay === 'function') drawRestartOverlay();
         if (varShowing) drawVarLines();
         updateParticles(); drawParticles();
     } else if (matchState === 'PLAYING') {

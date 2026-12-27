@@ -8,7 +8,7 @@
 // congelando no passe e desenhando as linhas. VAR é ocasional: margem
 // curta de verdade, teto por partida e cooldown entre revisões.
 
-const OFFSIDE_MARGIN_PX = 22;       // margem milimétrica (campo de 2760px)
+const OFFSIDE_MARGIN_PX = 27;       // margem milimétrica (campo de 3360px)
 const VAR_MAX_PER_MATCH = 4;        // teto de revisões por partida
 const VAR_COOLDOWN_FRAMES = 1500;   // ~25s entre revisões
 const VAR_CANDIDATE_FRAMES = 600;   // janela do lance apertado até o gol/chance
@@ -109,12 +109,12 @@ function isClearChance(player, info) {
     const dir = offsideAttackDir(player.teamId);
     const goalX = dir === 1 ? FIELD_RIGHT : FIELD_LEFT;
     const distToGoal = Math.abs(goalX - player.x);
-    if (distToGoal < 540) return true;
+    if (distToGoal < 660) return true;
     // Sozinho na frente da defesa, mesmo um pouco mais longe.
     const defendersAhead = allPlayers.filter(p =>
         p.teamId !== player.teamId && p.role !== 'GK' && !p.isSentOff &&
         (p.x - player.x) * dir > 0).length;
-    return distToGoal < 760 && defendersAhead === 0;
+    return distToGoal < 930 && defendersAhead === 0;
 }
 
 // Primeiro toque na bola depois do passe fotografado. Retorna true quando
@@ -406,9 +406,9 @@ function enterVarFreeze() {
     if (review.passSnapshot) applyReplaySnapshot(review.passSnapshot);
     // Enquadra o lance: meio do caminho entre atacante e linha da defesa.
     camera.x = clamp((review.info.receiverX + review.info.lineX) / 2,
-        FIELD_LEFT + 170, FIELD_RIGHT - 170);
+        FIELD_LEFT + 120, FIELD_RIGHT - 120);
     camera.y = clamp(review.info.receiverY,
-        FIELD_TOP + 170, FIELD_BOTTOM - 170);
+        FIELD_TOP + 120, FIELD_BOTTOM - 120);
     review.phase = 'FREEZE';
     review.timer = 165;
 }

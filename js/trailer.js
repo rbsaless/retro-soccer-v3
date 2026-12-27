@@ -139,7 +139,7 @@ function trailerRenderPitchFrame(zoom, showHud) {
     // Mesmo pipeline da partida: gramado na projeção diagonal estilo
     // Futebol 96, jogadores/bola/gols em pé em coordenadas de tela.
     matchSpriteScale = (zoom || 1) * 0.92;
-    setView(0, 0, zoom || 1);
+    setView(0, 0, (zoom || 1) * 0.82); // campo maior, mesmo enquadramento do trailer
     if (typeof updateStadiumAmbience === 'function') updateStadiumAmbience();
     drawStadiumGround(Date.now() / 1000);
     drawActorsSorted(false);
@@ -168,20 +168,20 @@ function trailerActionStep(progress) {
 
     if (progress < 0.6 && ball.owner === p) {
         const lt = progress / 0.6;
-        let startX = FIELD_MID_X + 260;
-        let startY = FIELD_MID_Y + 340;
-        let endX = FIELD_RIGHT - 280;
+        let startX = FIELD_MID_X + 320;
+        let startY = FIELD_MID_Y + 420;
+        let endX = FIELD_RIGHT - 345;
         let endY = FIELD_MID_Y - 30;
 
         if (style === 'curved') {
-            startX = FIELD_MID_X + 150; startY = FIELD_MID_Y - 170;
-            endX = FIELD_RIGHT - 180; endY = FIELD_MID_Y + 90;
+            startX = FIELD_MID_X + 185; startY = FIELD_MID_Y - 210;
+            endX = FIELD_RIGHT - 220; endY = FIELD_MID_Y + 110;
         } else if (style === 'counterattack') {
-            startX = FIELD_MID_X + 60; startY = FIELD_MID_Y + 220;
-            endX = FIELD_RIGHT - 230; endY = FIELD_MID_Y - 120;
+            startX = FIELD_MID_X + 75; startY = FIELD_MID_Y + 270;
+            endX = FIELD_RIGHT - 285; endY = FIELD_MID_Y - 150;
         } else if (style === 'power') {
-            startX = FIELD_MID_X + 310; startY = FIELD_MID_Y + 40;
-            endX = FIELD_RIGHT - 200; endY = FIELD_MID_Y + 110;
+            startX = FIELD_MID_X + 380; startY = FIELD_MID_Y + 50;
+            endX = FIELD_RIGHT - 245; endY = FIELD_MID_Y + 135;
         }
 
         p.x = lerp(startX, endX, lt) + (style === 'curved' ? Math.sin(progress * 12) * 18 : 0);
@@ -202,7 +202,7 @@ function trailerActionStep(progress) {
 
         const gx = FIELD_RIGHT - 4;
         let gy = FIELD_MID_Y;
-        if (style === 'curved') gy = FIELD_MID_Y + 100;
+        if (style === 'curved') gy = FIELD_MID_Y + 96;
         if (style === 'counterattack') gy = FIELD_MID_Y - 70;
         if (style === 'power') gy = FIELD_MID_Y + 20;
 
@@ -210,9 +210,9 @@ function trailerActionStep(progress) {
         const dy = gy - p.y;
         const d = Math.hypot(dx, dy) || 1;
 
-        ball.vx = (dx / d) * (style === 'power' ? 20 : 17);
-        ball.vy = (dy / d) * (style === 'power' ? 18 : 17);
-        ball.vz = style === 'power' ? 3.2 : style === 'curved' ? 1.8 : 2;
+        ball.vx = (dx / d) * (style === 'power' ? 25 : 20);
+        ball.vy = (dy / d) * (style === 'power' ? 22 : 20);
+        ball.vz = style === 'power' ? 4.4 : style === 'curved' ? 2.4 : 2.8;
         ball.isSupercharged = true;
     }
     ball.update();
@@ -325,7 +325,7 @@ function trailerEntranceStep() {
     updateCamera(FIELD_MID_X, FIELD_MID_Y - 20, 0.06);
     ctx.save();
     matchSpriteScale = 0.80;
-    setView(0, 0, 0.66);
+    setView(0, 0, 0.55);
     if (typeof updateStadiumAmbience === 'function') updateStadiumAmbience();
     drawStadiumGround(Date.now() / 1000);
     drawActorsSorted(false);
