@@ -405,4 +405,11 @@
     window.drawPlayerSpriteV2 = drawPlayerSpriteV2;
     window.playerSpritesV2Ready = anyReady;
     window.playerSpritesV2Status = sheetsStatus;
+    window.playerSpritesV2Debug = function () {
+        const parts = Object.keys(BASES).map(n => {
+            const a = images[n], b = extraImages[n];
+            return n.slice(0, 4) + ':' + (a ? a.naturalWidth : 0) + '/' + (b ? b.naturalWidth : 0);
+        });
+        return 'sprites v5 ' + sheetsStatus() + ' ' + parts.join(' ');
+    };
 })();

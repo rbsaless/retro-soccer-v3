@@ -1373,6 +1373,18 @@ function step() {
         }
     } else spritesWaitStartedAt = 0;
     const time = Date.now() / 1000;
+    // Diagnóstico temporário do carregamento de sprites (canto da tela).
+    if (typeof playerSpritesV2Debug === 'function' &&
+        (matchState.startsWith('INTRO_') || matchState === 'PLAYING')) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(6, canvas.height - 26, 430, 20);
+        ctx.fillStyle = '#7dff9a';
+        ctx.font = '13px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(playerSpritesV2Debug(), 12, canvas.height - 12);
+        ctx.restore();
+    }
 
     let dEng = Infinity, dFla = Infinity, cEng = null, cFla = null;
     allPlayers.forEach(p => {
